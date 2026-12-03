@@ -80,6 +80,63 @@ export function configureKnowledge(options = {}) {
   if (options.knowledgeDir !== undefined) configuredKnowledgeDir = path.resolve(options.knowledgeDir);
   if (options.sharedDir !== undefined) configuredSharedDir = options.sharedDir ? path.resolve(options.sharedDir) : null;
   if (options.defaultAudience !== undefined) configuredDefaultAudience = options.defaultAudience || null;
+  // A reconfigured store starts unknown; the boot path calls ensureIndexReady().
+  indexReady = false;
+}
+
+// ── Boot readiness ──────────────────────────────────────────────────────────
+//
+// Markdown is the source of truth and SQLite is a rebuildable index. A fresh
+// process (new deployment, new data dir, cleared index) starts with an empty
+// index while every file is readable — the surfaces must not read that as
+// "no matches". ensureIndexReady() is the one idempotent boot check.
+let indexReady = false;
+
+export function isIndexReady() {
+  return indexReady;
+}
+
+export function indexStatus() {
+  let indexedConcepts = 0;
+  try {
+    indexedConcepts = getStoragePort().listKnowledgePageRows().length;
+  } catch {
+    // storage unavailable → not ready
+  }
+  let bundledConcepts = 0;
+  try {
+    bundledConcepts = listConcepts({ includeBody: false }).length;
+  } catch {
+    // unreadable bundle → not ready
+  }
+  return {
+    indexedConcepts,
+    bundledConcepts,
+    indexReady,
+    indexStale: bundledConcepts > indexedConcepts,
+  };
+}
+
+export function ensureIndexReady({ log = () => {} } = {}) {
+  const before = indexStatus();
+  if (before.bundledConcepts === 0 || before.indexedConcepts >= before.bundledConcepts) {
+    indexReady = true;
+    log(`[knowledge] index ready (${before.indexedConcepts}/${before.bundledConcepts} concepts)`);
+    return indexStatus();
+  }
+  const started = Date.now();
+  try {
+    const rebuilt = rebuildIndex();
+    log(`[knowledge] index rebuilt (${rebuilt.pages} concepts in ${Date.now() - started}ms)`);
+  } catch (err) {
+    indexReady = false;
+    log(`[knowledge] index rebuild failed; search will report not-ready: ${err.message}`);
+  }
+  return indexStatus();
+}
+
+export function assertIndexReady() {
+  if (!indexReady) throw new Error("knowledge_index_not_ready");
 }
 
 // Starter bodies per house type. Structure only — the author edits or deletes it.
@@ -374,6 +431,7 @@ export function rebuildIndex() {
   }
   for (const l of links) l.resolved = ids.has(l.toId);
   getStoragePort().replaceKnowledgeIndex(pages, links);
+  indexReady = true;
   return { pages: pages.length, links: links.length };
 }
 
@@ -647,6 +705,7 @@ function priorScore(hit) {
 }
 
 export function searchConcepts(query, { limit = 10, includeDeprecated = false, groups } = {}) {
+  assertIndexReady();
   const base = lexicalConceptHits(query, { limit: Math.max(limit * 2, 10) });
   const seen = new Set();
   const hits = [];

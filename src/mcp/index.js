@@ -86,9 +86,14 @@ function callTool(name, args = {}) {
     case "search_knowledge": {
       const q = String(args.query || "").trim();
       if (!q) return errText("query is required");
-      const hits = knowledge.searchConcepts(q, { limit: Math.max(1, Math.min(20, Number(args.limit) || 10)) });
-      if (!hits.length) return text(`No matches for ${JSON.stringify(q)}.`);
-      return text([`Hits (${hits.length}):`, ...hits.map(conceptLine)].join("\n"));
+      try {
+        const hits = knowledge.searchConcepts(q, { limit: Math.max(1, Math.min(20, Number(args.limit) || 10)) });
+        if (!hits.length) return text(`No matches for ${JSON.stringify(q)}.`);
+        return text([`Hits (${hits.length}):`, ...hits.map(conceptLine)].join("\n"));
+      } catch (err) {
+        // A not-ready index is not "no matches"; the caller must be able to tell.
+        return errText(err.message);
+      }
     }
     case "read_page": {
       const id = String(args.id || "").trim();
@@ -163,7 +168,7 @@ export function handleRpc(msg) {
       result: {
         protocolVersion: params?.protocolVersion || "2024-11-05",
         capabilities: { tools: {} },
-        serverInfo: { name: "fd-knowledge", version: "0.1.1" },
+        serverInfo: { name: "fd-knowledge", version: "0.1.2" },
       },
     };
   }
@@ -178,6 +183,7 @@ export function handleRpc(msg) {
 }
 
 export function serveStdio() {
+  knowledge.ensureIndexReady({ log: (line) => process.stderr.write(`${line}\n`) });
   const rl = readline.createInterface({ input: process.stdin });
   rl.on("line", (line) => {
     if (!line.trim()) return;
