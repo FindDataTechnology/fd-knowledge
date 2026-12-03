@@ -2,6 +2,8 @@
 
 可独立安装的知识库核心与存储端口。支持 Markdown 为源的知识管理、全文检索、链接图谱、人工审核流程、以及 MCP/HTTP 双协议暴露。
 
+产品站：<https://knowledge.finddatatech.cloud>（中文：<https://knowledge.finddatatech.cloud/zh-CN/>）。
+
 ## Implementation language
 
 Shipped in plain JavaScript ES modules, not TypeScript. The working knowledge core in `paas` is JS; a prior TypeScript port never compiled (~80 errors) and added no behavior. This package is a mechanical extraction of that JS with an injected storage port and injected data roots, so JS keeps the extraction provable and the install dependency-free at runtime (SQLite via `node:sqlite`).
