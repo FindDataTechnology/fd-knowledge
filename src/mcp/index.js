@@ -30,7 +30,7 @@ const TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
-        id: { type: "string", description: "Concept id, e.g. decisions/refund." },
+        id: { type: "string", description: "Concept id, e.g. decisions/refund (from a search hit)." },
       },
       required: ["id"],
     },
@@ -58,7 +58,7 @@ const TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
-        id: { type: "string", description: "Concept id." },
+        id: { type: "string", description: "Concept id, e.g. decisions/refund." },
         feedId: { type: "string", description: "Feed id from feed creation." },
       },
       required: ["id", "feedId"],
