@@ -1,0 +1,38 @@
+import express from "express";
+import path from "node:path";
+import { registerKnowledgeRoutes } from "./index.js";
+import { configureKnowledge, knowledgeDir } from "../core/knowledge-store.js";
+import { setPublicDir } from "../core/knowledge-publication.js";
+import { createNodeSqlitePort } from "../ports/index.js";
+
+// Build an Express app. The caller owns identity (humanActor/callerGroups) and
+// the data root; this function only wires the knowledge surfaces.
+export function createKnowledgeApp({ humanActor, callerGroups } = {}) {
+  const app = express();
+  app.use(express.json({ limit: "5mb" }));
+  registerKnowledgeRoutes({ app, humanActor, callerGroups });
+  return app;
+}
+
+export function startServer({ port = Number(process.env.PORT) || 3030, dataDir, dbPath } = {}) {
+  const root = path.resolve(dataDir || process.env.KNOWLEDGE_DATA_DIR || ".");
+  const dir = path.join(root, "knowledge");
+  configureKnowledge({
+    knowledgeDir: dir,
+    sharedDir: process.env.KNOWLEDGE_SHARED_DIR || null,
+    defaultAudience: process.env.KNOWLEDGE_DEFAULT_AUDIENCE || null,
+    storagePort: createNodeSqlitePort(path.resolve(dbPath || process.env.DB_PATH || path.join(root, "knowledge.db"))),
+  });
+  setPublicDir(process.env.KNOWLEDGE_PUBLIC_DIR || null);
+
+  const app = createKnowledgeApp();
+  const server = app.listen(port, () => {
+    process.stdout.write(`knowledge server listening on :${port} (bundle ${knowledgeDir()})\n`);
+  });
+  return server;
+}
+
+// `node src/http/server.js` runs the standalone server directly.
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
+  startServer();
+}

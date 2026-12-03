@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Zhiku — knowledge base for AI agents and multi-agent platforms</title>
+<meta property="og:image" content="https://knowledge.finddatatech.cloud/og.svg">
+<meta name="description" content="Zhiku (知库) is a knowledge base infrastructure for AI agents and multi-agent platforms: structured Markdown knowledge (OKF v0.3) with full-text search, link graph, attestation, and public read-only publication.">
+<meta property="og:title" content="Zhiku — knowledge base for AI agents and multi-agent platforms">
+<meta property="og:description" content="Zhiku (知库) is knowledge base infrastructure for AI agents: OKF v0.3 Markdown, FTS5 search, link graph, attested computation, public publication.">
+<meta property="og:url" content="https://knowledge.finddatatech.cloud/">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://knowledge.finddatatech.cloud/">
+<link rel="alternate" hreflang="en" href="https://knowledge.finddatatech.cloud/">
+<link rel="alternate" hreflang="zh-CN" href="https://knowledge.finddatatech.cloud/zh-CN/index.html">
+<link rel="alternate" hreflang="x-default" href="https://knowledge.finddatatech.cloud/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect x='10' y='10' width='80' height='80' rx='12' fill='%230a0f1e'/%3E%3Cpath d='M30 30h40M30 50h40M30 70h25' stroke='%2346c7d4' stroke-width='6' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Serif:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <span class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 32 32" width="22" height="22"><rect x="3" y="3" width="26" height="26" rx="4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 10h16M8 16h16M8 22h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </span>
+    <span class="brand-name">Zhiku</span>
+    <span class="brand-en">知库</span>
+    <span class="brand-tag">knowledge base for agents</span>
+    <nav class="topnav" aria-label="Main">
+      <a href="#format">OKF Format</a>
+      <a href="#search">Search &amp; Graph</a>
+      <a href="#attest">Attestation</a>
+      <a href="#publish">Publication</a>
+      <a href="#start">Quickstart</a>
+      <a class="lang-switch" href="zh-CN/index.html" lang="zh-CN" hreflang="zh-CN">中文</a>
+      <a href="https://github.com/FindDataTechnology/fd-knowledge" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+
+<section class="hero" aria-label="Intro">
+  <div class="hero-sky" aria-hidden="true" id="sky"></div>
+
+  <div class="hero-left">
+    <p class="hero-kicker">Knowledge base for agents</p>
+    <h1 class="hero-title">Files end.<br>Knowledge doesn't.</h1>
+    <p class="hero-sub">
+      Zhiku (知库) turns Markdown files with OKF v0.3 frontmatter into a queryable knowledge base:
+      full-text search (FTS5), link graph, supersede tracking, attested computation, and public read-only publication.
+      Run it as a standalone service or embed it in your platform — single process, zero external dependencies, built-in SQLite + FTS5.
+    </p>
+    <div class="hero-cta">
+      <a class="cta-primary" href="#start">5-minute quickstart</a>
+      <a class="cta-ghost" href="#format">See OKF format</a>
+    </div>
+    <p class="hero-proof">Production stance: single process, zero external dependencies, built-in SQLite + FTS5. Any lane failing degrades gracefully — no 5xx, no broken session.</p>
+    <p class="hero-proof">Free forever: self-hosting is free, with no metering surface and no paywall; model costs for optional attestation are borne by the operator.</p>
+  </div>
+
+  <aside class="digest" aria-label="Sample knowledge stream">
+    <p class="digest-title">Knowledge stream · sample</p>
+    <ul class="digest-list" id="digestList"></ul>
+    <p class="digest-foot">amber = new concept · teal = search hit · grey = superseded</p>
+  </aside>
+</section>
+
+<section class="format" id="format" aria-label="OKF v0.3 format">
+  <div class="container">
+    <header class="sec-head">
+      <p class="sec-num">01</p>
+      <h2 class="sec-title">OKF v0.3 · Open Knowledge Format</h2>
+      <p class="sec-lead">Markdown with YAML frontmatter is the single source of truth. The format is deliberately minimal — type is the only required field; trust, lifecycle, provenance, and links are optional families that round-trip without loss.</p>
+    </header>
+
+    <figure class="okf-example" aria-label="OKF v0.3 example">
+      <figcaption>Example concept page (fictional)</figcaption>
+      <pre class="code"><code>---
+type: Decision
+title: "Deploy target selection"
+description: "Record of the production deploy target decision"
+status: stable
+trust: human-reviewed
+superseded_by: null
+tags: [deploy, infrastructure]
+generated:
+  by: "human:alice"
+  at: "2026-11-15T09:00:00Z"
+verified:
+  - by: "human:bob"
+    at: "2026-11-15T10:30:00Z"
+---
+
+## Background
+
+We need a stable deploy target for the demo environment.
+
+## Options
+
+- node-a: legacy, limited capacity
+- node-b: new, 4× capacity, same region
+
+## Conclusion
+
+node-b is the new deploy target. All demo traffic routes to node-b.
+
+[Migration plan](/runbooks/migration-node-b)
+[Capacity report](/references/capacity-node-b)</code></pre>
+    </figure>
+
+    <div class="format-fields">
+      <article class="field-card">
+        <h3>Required</h3>
+        <dl>
+          <dt><code>type</code></dt>
+          <dd>One of 11 house types: Tutorial, Howto, Reference, Explanation, Decision, Note, MOC, Runbook, Index, Attested Computation, Source</dd>
+        </dl>
+      </article>
+      <article class="field-card">
+        <h3>Lifecycle</h3>
+        <dl>
+          <dt><code>status</code></dt>
+          <dd><code>draft</code> | <code>stable</code> | <code>deprecated</code> (default: stable)</dd>
+          <dt><code>superseded_by</code></dt>
+          <dd>Path to replacement concept when deprecated</dd>
+        </dl>
+      </article>
+      <article class="field-card">
+        <h3>Trust &amp; Provenance</h3>
+        <dl>
+          <dt><code>trust</code></dt>
+          <dd>Derived: <code>unverified</code> | <code>machine-confirmed</code> | <code>human-reviewed</code> (never stored directly)</dd>
+          <dt><code>generated</code></dt>
+          <dd>{ by: "actor", at: "ISO8601" } — actor: human: | team: | process: | producer/version</dd>
+          <dt><code>verified</code></dt>
+          <dd>List of { by, at } events — only human: yields human-reviewed</dd>
+        </dl>
+      </article>
+      <article class="field-card">
+        <h3>Organization</h3>
+        <dl>
+          <dt><code>tags</code></dt>
+          <dd>String array</dd>
+          <dt><code>related</code></dt>
+          <dd>Concept id array for explicit relations</dd>
+        </dl>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="search" id="search" aria-label="Search &amp; Link Graph">
+  <div class="container">
+    <header class="sec-head">
+      <p class="sec-num">02</p>
+      <h2 class="sec-title">Search · Link Graph · Map</h2>
+      <p class="sec-lead">Three complementary retrieval modes; link graph and auto-generated map are derived from the same bundle.</p>
+    </header>
+
+    <div class="lanes">
+      <article class="lane">
+        <header class="lane-head">
+          <h3>FTS5 · full-text</h3>
+          <span class="lane-tag">unicode61 + trigram</span>
+        </header>
+        <p>Unicode61 for general queries; trigram automatically selected for CJK ≥ 3 chars. LIKE escape hatch when both FTS indexes return empty. No external search service — pure SQLite.</p>
+      </article>
+      <article class="lane">
+        <header class="lane-head">
+          <h3>Link graph</h3>
+          <span class="lane-tag">backlinks + forward links</span>
+        </header>
+        <p>Every <code>[id](/path)</code> Markdown link is a graph edge. <code>resolveLink</code> normalizes relative/absolute paths. Backlinks are indexed at write time; one-hop expansion over links/backlinks/related at read time.</p>
+      </article>
+      <article class="lane">
+        <header class="lane-head">
+          <h3>Auto map</h3>
+          <span class="lane-tag">index.md (generated)</span>
+        </header>
+        <p><code>index.md</code> is reserved and generated — never hand-edited. Sorted by id, grouped by space then type, byte-identical for identical bundles. <code>knowledge map</code> CLI or API regenerates it.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="attest" id="attest" aria-label="Attested Computation">
+  <div class="container">
+    <header class="sec-head">
+      <p class="sec-num">03</p>
+      <h2 class="sec-title">Attested Computation</h2>
+      <p class="sec-lead">Closed registry: a concept page selects a registered computation and supplies typed inputs; it cannot provide SQL, shell, URLs, or JavaScript. The attester re-runs the sanctioned computation and compares a canonical digest — deterministic, no LLM.</p>
+    </header>
+
+    <div class="attest-runtimes">
+      <article class="runtime-card">
+        <h3>bundle-stats</h3>
+        <ul>
+          <li><code>bundle.concept-count</code> — total concepts</li>
+          <li><code>bundle.type-count</code> — concepts by type</li>
+          <li><code>bundle.trust-count</code> — concepts by trust tier</li>
+          <li><code>bundle.link-count</code> — resolved links</li>
+        </ul>
+      </article>
+      <article class="runtime-card">
+        <h3>daas (operator-configured)</h3>
+        <p>Page declares <code>computation: daas.&lt;indicator&gt;</code> with typed parameters. Base URL + token come from operator env (<code>KNOWLEDGE_DAAS_URL</code>, <code>KNOWLEDGE_DAAS_TOKEN</code>, <code>KNOWLEDGE_DAAS_ALLOWLIST</code>). Absent config → <code>runtime_unavailable</code>, never falls back to page prose.</p>
+      </article>
+    </div>
+
+    <figure class="attest-flow" aria-label="Attestation flow">
+      <figcaption>Attestation flow (deterministic)</figcaption>
+      <div class="attest-steps">
+        <div class="attest-step">
+          <span class="step-num">1</span>
+          <p>Page declares runtime + computation + inputs</p>
+        </div>
+        <div class="attest-arrow" aria-hidden="true">→</div>
+        <div class="attest-step">
+          <span class="step-num">2</span>
+          <p>Sanctioned runner executes, produces result</p>
+        </div>
+        <div class="attest-arrow" aria-hidden="true">→</div>
+        <div class="attest-step">
+          <span class="step-num">3</span>
+          <p>Canonical digest (SHA-256 of {computation, inputs, result})</p>
+        </div>
+        <div class="attest-arrow" aria-hidden="true">→</div>
+        <div class="attest-step">
+          <span class="step-num">4</span>
+          <p>Attester re-runs, recomputes digest, compares</p>
+        </div>
+        <div class="attest-arrow" aria-hidden="true">→</div>
+        <div class="attest-step">
+          <span class="step-num">5</span>
+          <p>Verdict: attested | failed | invalid | unavailable</p>
+        </div>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<section class="publish" id="publish" aria-label="Public Read-Only Publication">
+  <div class="container">
+    <header class="sec-head">
+      <p class="sec-num">04</p>
+      <h2 class="sec-title">Public Read-Only Publication</h2>
+      <p class="sec-lead">An explicit, separate artifact: publishing for the public writes a stripped JSON projection into <code>KNOWLEDGE_PUBLIC_DIR</code>. The gateway reads this directory directly — anonymous requests never need a cell. Disabled when <code>KNOWLEDGE_PUBLIC_DIR</code> is unset.</p>
+    </header>
+
+    <figure class="public-projection" aria-label="Public projection example">
+      <figcaption>Projection fields (provenance/ACL internals removed)</figcaption>
+      <pre class="code"><code>{
+  "id": "decisions/deploy-target",
+  "type": "Decision",
+  "title": "Deploy target selection",
+  "description": "Record of the production deploy target decision",
+  "status": "stable",
+  "body": "## Background\n\nWe need a stable deploy target...\n\n## Conclusion\n\nnode-b is the new deploy target..."
+}</code></pre>
+    </figure>
+
+    <p class="sec-lead">Projection never exposes: <code>rel</code>, <code>generated</code>, <code>verified</code>, <code>superseded_by</code>, <code>audience</code>, <code>visibility</code>, <code>sources</code>.</p>
+  </div>
+</section>
+
+<section class="start" id="start" aria-label="Quickstart">
+  <div class="container">
+    <header class="sec-head">
+      <p class="sec-num">05</p>
+      <h2 class="sec-title">Five-minute quickstart</h2>
+      <p class="sec-lead">Install the npm package, start the server, write a concept, search it — no external dependencies.</p>
+    </header>
+
+    <div class="steps">
+      <div class="step">
+        <p class="step-num">01</p>
+        <div class="step-body">
+          <p>Install from npm (Node ≥ 22.5)</p>
+          <pre class="code"><code>npm i -g @finddatatechnology/fd-knowledge
+# or from source:
+git clone https://github.com/FindDataTechnology/fd-knowledge && cd fd-knowledge
+npm ci</code></pre>
+        </div>
+      </div>
+      <div class="step">
+        <p class="step-num">02</p>
+        <div class="step-body">
+          <p>Start the server (built-in SQLite + FTS5)</p>
+          <pre class="code"><code>knowledge serve --port 3000 &
+# or: npx @finddatatechnology/fd-knowledge serve
+curl http://127.0.0.1:3000/api/knowledge/health</code></pre>
+        </div>
+      </div>
+      <div class="step">
+        <p class="step-num">03</p>
+        <div class="step-body">
+          <p>Create a concept</p>
+          <pre class="code"><code>curl -X POST http://127.0.0.1:3000/api/knowledge/pages \
+  -H "Content-Type: application/json" \
+  -d '{"type":"Note","title":"First concept","body":"Hello Zhiku"}'</code></pre>
+        </div>
+      </div>
+      <div class="step">
+        <p class="step-num">04</p>
+        <div class="step-body">
+          <p>Search it</p>
+          <pre class="code"><code>curl "http://127.0.0.1:3000/api/knowledge/search?q=Zhiku"
+# → returns the concept with snippet</code></pre>
+        </div>
+      </div>
+    </div>
+
+    <p class="sec-lead">Agents connect through the read-only MCP face: <code>knowledge mcp</code> (stdio) exposes search, page reads, and feed-scoped reads.</p>
+  </div>
+</section>
+
+<section class="license">
+  <div class="container license-inner">
+    <h2 class="sec-title">MIT License</h2>
+    <p class="license-copy">use it · change it · deploy it · sell it — MIT. The licence posture for multi-agent collaboration: one licence, one success, take it and use it freely.</p>
+    <p class="license-copy">Zhiku itself is free forever: self-hosting is free, with no metering surface and no paywall; model costs for optional attestation are borne by the operator.</p>
+    <p class="license-more">fd-knowledge · FindData Technology · 2026</p>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="container foot-inner">
+    <span>Zhiku · fd-knowledge brand name</span>
+    <span class="foot-right">
+      <a href="https://github.com/FindDataTechnology/fd-knowledge/blob/main/README.md">README</a> ·
+      <a href="https://github.com/FindDataTechnology/fd-knowledge/blob/main/LICENSE">LICENSE</a> ·
+      <a href="zh-CN/index.html" lang="zh-CN" hreflang="zh-CN">中文</a>
+    </span>
+  </div>
+  <p class="foot-filing mono"><a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">粤ICP备2026118740号-1</a> · <a href="https://beian.mps.gov.cn/#/query/webSearch?code=44030002016558" target="_blank" rel="noopener noreferrer">粤公网安备44030002016558号</a></p>
+</footer>
+
+<script src="script.js"></script>
+</body>
+</html>

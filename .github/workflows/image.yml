@@ -1,0 +1,17 @@
+# Image pipeline shared by all FindDataTechnology repos.
+name: image
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  fd-knowledge:
+    uses: FindDataTechnology/fd-ci/.github/workflows/image-build.yml@main
+    secrets: inherit
+    with:
+      image: fd-knowledge
+      namespace: yizuo
+      dockerfile: Dockerfile
+      context: .

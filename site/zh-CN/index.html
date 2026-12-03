@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>知库 · Zhiku — 面向智能体与多智能体平台的知识库服务</title>
+<meta property="og:image" content="https://knowledge.finddatatech.cloud/og.svg">
+<meta name="description" content="知库（Zhiku）是面向 AI Agent 与 Multi-Agent 平台的知识库基础设施：OKF v0.3 Markdown 为唯一真源，内置 FTS5 全文检索、链接图谱、接替追踪、证明计算、公开只读投影。">
+<meta property="og:title" content="知库 · Zhiku — 面向智能体与多智能体平台的知识库服务">
+<meta property="og:description" content="知库（Zhiku）是面向 AI Agent 与 Multi-Agent 平台的知识库基础设施：OKF v0.3 Markdown、FTS5 检索、链接图谱、证明计算、公开投影。">
+<meta property="og:url" content="https://knowledge.finddatatech.cloud/zh-CN/index.html">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://knowledge.finddatatech.cloud/zh-CN/index.html">
+<link rel="alternate" hreflang="en" href="https://knowledge.finddatatech.cloud/">
+<link rel="alternate" hreflang="zh-CN" href="https://knowledge.finddatatech.cloud/zh-CN/index.html">
+<link rel="alternate" hreflang="x-default" href="https://knowledge.finddatatech.cloud/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect x='10' y='10' width='80' height='80' rx='12' fill='%230a0f1e'/%3E%3Cpath d='M30 30h40M30 50h40M30 70h25' stroke='%2346c7d4' stroke-width='6' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Serif+SC:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<a class="skip-link" href="#main">跳到正文</a>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <span class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 32 32" width="22" height="22"><rect x="3" y="3" width="26" height="26" rx="4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 10h16M8 16h16M8 22h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </span>
+    <span class="brand-name">知库</span>
+    <span class="brand-en">Zhiku</span>
+    <span class="brand-tag">knowledge base for agents</span>
+    <nav class="topnav" aria-label="主导航">
+      <a href="#format">OKF 格式</a>
+      <a href="#search">检索与图谱</a>
+      <a href="#attest">证明计算</a>
+      <a href="#publish">公开投影</a>
+      <a href="#start">快速起跑</a>
+      <a class="lang-switch" href="../index.html" lang="en" hreflang="en">EN</a>
+      <a href="https://github.com/FindDataTechnology/fd-knowledge" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+
+<section class="hero" aria-label="首屏">
+  <div class="hero-sky" aria-hidden="true" id="sky"></div>
+
+  <div class="hero-left">
+    <p class="hero-kicker">智能体知识库服务</p>
+    <h1 class="hero-title">文件会结束，<br>知识不结束。</h1>
+    <p class="hero-sub">
+      知库（Zhiku）把带 OKF v0.3 前言的 Markdown 文件变成可查询的知识库：
+      FTS5 全文检索、链接图谱、接替追踪、证明计算、公开只读投影。
+      单进程、零外部依赖、内置 SQLite + FTS5，可作为独立服务运行，也可嵌入平台。
+    </p>
+    <div class="hero-cta">
+      <a class="cta-primary" href="#start">5 分钟起跑</a>
+      <a class="cta-ghost" href="#format">先看 OKF 格式</a>
+    </div>
+    <p class="hero-proof">在产底线：单进程、零外部依赖、内置 SQLite + FTS5；任何车道失败都优雅降级——不 5xx、不中断会话。</p>
+    <p class="hero-proof">永久免费：自托管免费，无计量面、无付费墙；可选证明计算的模型成本由运营者自担。</p>
+  </div>
+
+  <aside class="digest" aria-label="知识流样例">
+    <p class="digest-title">知识流 · 样例</p>
+    <ul class="digest-list" id="digestList"></ul>
+    <p class="digest-foot">琥珀 = 新概念 · 青 = 检索命中 · 灰 = 接替退役</p>
+  </aside>
+</section>
+
+<section class="format" id="format" aria-label="OKF v0.3 格式">
+  <div class="container">
+    <header class="sec-head">
+      <p class="sec-num">01</p>
+      <h2 class="sec-title">OKF v0.3 · 开放知识格式</h2>
+      <p class="sec-lead">Markdown + YAML 前言是唯一真源。格式刻意极简——type 为唯一必填字段；信任档、生命周期、溯源、链接均为可选族，圆周无损。</p>
+    </header>
+
+    <figure class="okf-example" aria-label="OKF v0.3 示例">
+      <figcaption>示例概念页（虚构）</figcaption>
+      <pre class="code"><code>---
+type: Decision
+title: "部署目标选择"
+description: "生产部署目标的决策记录"
+status: stable
+trust: human-reviewed
+superseded_by: null
+tags: [deploy, infrastructure]
+generated:
+  by: "human:alice"
+  at: "2026-11-15T09:00:00Z"
+verified:
+  - by: "human:bob"
+    at: "2026-11-15T10:30:00Z"
+---
+
+## 背景
+
+演示环境需要一个稳定的部署目标。
+
+## 选项
+
+- node-a：旧节点，容量有限
+- node-b：新节点，4× 容量，同区域
+
+## 结论
+
+node-b 为新部署目标，所有演示流量路由至 node-b。
+
+[迁移计划](/runbooks/migration-node-b)
+[容量报告](/references/capacity-node-b)</code></pre>
+    </figure>
+
+    <div class="format-fields">
+      <article class="field-card">
+        <h3>必填</h3>
+        <dl>
+          <dt><code>type</code></dt>
+          <dd>11 种 house type 之一：Tutorial、Howto、Reference、Explanation、Decision、Note、MOC、Runbook、Index、Attested Computation、Source</dd>
+        </dl>
+      </article>
+      <article class="field-card">
+        <h3>生命周期</h3>
+        <dl>
+          <dt><code>status</code></dt>
+          <dd><code>draft</code> | <code>stable</code> | <code>deprecated</code>（默认 stable）</dd>
+          <dt><code>superseded_by</code></dt>
+          <dd>被接替时指向替代概念的路径</dd>
+        </dl>
+      </article>
+      <article class="field-card">
+        <h3>信任档与溯源</h3>
+        <dl>
+          <dt><code>trust</code></dt>
+          <dd>派生：<code>unverified</code> | <code>machine-confirmed</code> | <code>human-reviewed</code>（从不直接存储）</dd>
+          <dt><code>generated</code></dt>
+          <dd>{ by: "actor", at: "ISO8601" } —— actor：human: | team: | process: | producer/version</dd>
+          <dt><code>verified</code></dt>
+          <dd>{ by, at } 事件列表 —— 仅 human: 产出 human-reviewed</dd>
+        </dl>
+      </article>
+      <article class="field-card">
+        <h3>组织</h3>
+        <dl>
+          <dt><code>tags</code></dt>
+          <dd>字符串数组</dd>
+          <dt><code>related</code></dt>
+          <dd>概念 id 数组，显式关联</dd>
+        </dl>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="search" id="search" aria-label="检索与链接图谱">
+  <div class="container">
+    <header class="sec-head">
+      <p class="sec-num">02</p>
+      <h2 class="sec-title">检索 · 链接图谱 · 自动地图</h2>
+      <p class="sec-lead">三种互补检索模式；链接图谱与自动生成地图均从同一 bundle 派生。</p>
+    </header>
+
+    <div class="lanes">
+      <article class="lane">
+        <header class="lane-head">
+          <h3>FTS5 · 全文检索</h3>
+          <span class="lane-tag">unicode61 + trigram</span>
+        </header>
+        <p>通用查询用 unicode61；中日韩 ≥3 字自动切 trigram。两个 FTS 索引均空时回退 LIKE。无外部检索服务——纯 SQLite。</p>
+      </article>
+      <article class="lane">
+        <header class="lane-head">
+          <h3>链接图谱</h3>
+          <span class="lane-tag">反链 + 正向链</span>
+        </header>
+        <p>每个 <code>[id](/path)</code> Markdown 链接即一条图边。<code>resolveLink</code> 规范化相对/绝对路径。写时建反链索引；读时对链接/反链/related 做一跳扩展。</p>
+      </article>
+      <article class="lane">
+        <header class="lane-head">
+          <h3>自动地图</h3>
+          <span class="lane-tag">index.md（生成）</span>
+        </header>
+        <p><code>index.md</code> 为保留并生成——从不手改。按 id 排序、按分区再按类型分组，相同 bundle 生成字节完全一致。CLI <code>knowledge map</code> 或 API 可重建。</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="attest" id="attest" aria-label="证明计算">
+  <div class="container">
+    <header class="sec-head">
+      <p class="sec-num">03</p>
+      <h2 class="sec-title">证明计算</h2>
+      <p class="sec-lead">封闭注册表：概念页声明已注册的计算与类型化输入；不可提供 SQL、Shell、URL、JavaScript。证明器在受控路径重跑并比对规范摘要——确定性、无 LLM。</p>
+    </header>
+
+    <div class="attest-runtimes">
+      <article class="runtime-card">
+        <h3>bundle-stats</h3>
+        <ul>
+          <li><code>bundle.concept-count</code> — 概念总数</li>
+          <li><code>bundle.type-count</code> — 按类型计数</li>
+          <li><code>bundle.trust-count</code> — 按信任档计数</li>
+          <li><code>bundle.link-count</code> — 已解析链接数</li>
+        </ul>
+      </article>
+      <article class="runtime-card">
+        <h3>daas（运营者配置）</h3>
+        <p>页声明 <code>computation: daas.&lt;indicator&gt;</code> 与类型化参数。Base URL + token 来自运营者环境变量（<code>KNOWLEDGE_DAAS_URL</code>、<code>KNOWLEDGE_DAAS_TOKEN</code>、<code>KNOWLEDGE_DAAS_ALLOWLIST</code>）。缺配置 → <code>runtime_unavailable</code>，绝不回退到页文案。</p>
+      </article>
+    </div>
+
+    <figure class="attest-flow" aria-label="证明流程">
+      <figcaption>证明流程（确定性）</figcaption>
+      <div class="attest-steps">
+        <div class="attest-step">
+          <span class="step-num">1</span>
+          <p>页声明 runtime + computation + inputs</p>
+        </div>
+        <div class="attest-arrow" aria-hidden="true">→</div>
+        <div class="attest-step">
+          <span class="step-num">2</span>
+          <p>受控 runner 执行，产出 result</p>
+        </div>
+        <div class="attest-arrow" aria-hidden="true">→</div>
+        <div class="attest-step">
+          <span class="step-num">3</span>
+          <p>规范摘要（SHA-256 of {computation, inputs, result}）</p>
+        </div>
+        <div class="attest-arrow" aria-hidden="true">→</div>
+        <div class="attest-step">
+          <span class="step-num">4</span>
+          <p>证明器重跑、重算摘要、比对</p>
+        </div>
+        <div class="attest-arrow" aria-hidden="true">→</div>
+        <div class="attest-step">
+          <span class="step-num">5</span>
+          <p>结论：attested | failed | invalid | unavailable</p>
+        </div>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<section class="publish" id="publish" aria-label="公开只读投影">
+  <div class="container">
+    <header class="sec-head">
+      <p class="sec-num">04</p>
+      <h2 class="sec-title">公开只读投影</h2>
+      <p class="sec-lead">显式的独立产物：面向公众发布时，将剥离后的 JSON 投影写入 <code>KNOWLEDGE_PUBLIC_DIR</code>。网关直接读该目录——匿名请求永不需要 cell。未设 <code>KNOWLEDGE_PUBLIC_DIR</code> 时自动禁用。</p>
+    </header>
+
+    <figure class="public-projection" aria-label="公开投影示例">
+      <figcaption>投影字段（去除了溯源/ACL 内部字段）</figcaption>
+      <pre class="code"><code>{
+  "id": "decisions/deploy-target",
+  "type": "Decision",
+  "title": "部署目标选择",
+  "description": "生产部署目标的决策记录",
+  "status": "stable",
+  "body": "## 背景\n\n演示环境需要一个稳定的部署目标...\n\n## 结论\n\nnode-b 为新部署目标..."
+}</code></pre>
+    </figure>
+
+    <p class="sec-lead">投影永不暴露：<code>rel</code>、<code>generated</code>、<code>verified</code>、<code>superseded_by</code>、<code>audience</code>、<code>visibility</code>、<code>sources</code>。</p>
+  </div>
+</section>
+
+<section class="start" id="start" aria-label="快速起跑">
+  <div class="container">
+    <header class="sec-head">
+      <p class="sec-num">05</p>
+      <h2 class="sec-title">5 分钟起跑</h2>
+      <p class="sec-lead">装 npm 包、起服务、写概念、搜一下——全程零外部依赖。</p>
+    </header>
+
+    <div class="steps">
+      <div class="step">
+        <p class="step-num">01</p>
+        <div class="step-body">
+          <p>从 npm 安装（Node ≥ 22.5）</p>
+          <pre class="code"><code>npm i -g @finddatatechnology/fd-knowledge
+# 或从源码：
+git clone https://github.com/FindDataTechnology/fd-knowledge && cd fd-knowledge
+npm ci</code></pre>
+        </div>
+      </div>
+      <div class="step">
+        <p class="step-num">02</p>
+        <div class="step-body">
+          <p>启动服务（内置 SQLite + FTS5）</p>
+          <pre class="code"><code>knowledge serve --port 3000 &
+# 或：npx @finddatatechnology/fd-knowledge serve
+curl http://127.0.0.1:3000/api/knowledge/health</code></pre>
+        </div>
+      </div>
+      <div class="step">
+        <p class="step-num">03</p>
+        <div class="step-body">
+          <p>创建一个概念</p>
+          <pre class="code"><code>curl -X POST http://127.0.0.1:3000/api/knowledge/pages \
+  -H "Content-Type: application/json" \
+  -d '{"type":"Note","title":"第一个概念","body":"Hello Zhiku"}'</code></pre>
+        </div>
+      </div>
+      <div class="step">
+        <p class="step-num">04</p>
+        <div class="step-body">
+          <p>搜一下</p>
+          <pre class="code"><code>curl "http://127.0.0.1:3000/api/knowledge/search?q=Zhiku"
+# → 返回概念与摘要</code></pre>
+        </div>
+      </div>
+    </div>
+
+    <p class="sec-lead">智能体通过只读 MCP 面接入：<code>knowledge mcp</code>（stdio）提供检索、读页与按入口约束的读取。</p>
+  </div>
+</section>
+
+<section class="license">
+  <div class="container license-inner">
+    <h2 class="sec-title">MIT License</h2>
+    <p class="license-copy">use it · change it · deploy it · sell it — MIT。多 agent 协同的许可底色：一份许可、一处成功，能拿走随意用。</p>
+    <p class="license-copy">知库本体永久免费：自托管免费，无计量面、无付费墙；可选证明计算的模型成本由运营者自担。</p>
+    <p class="license-more">fd-knowledge · 寻数科技 · 2026</p>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="container foot-inner">
+    <span>知库 · fd-knowledge 品牌化名</span>
+    <span class="foot-right">
+      <a href="https://github.com/FindDataTechnology/fd-knowledge/blob/main/README.md">README</a> ·
+      <a href="https://github.com/FindDataTechnology/fd-knowledge/blob/main/LICENSE">LICENSE</a> ·
+      <a href="../index.html" lang="en" hreflang="en">English</a>
+    </span>
+  </div>
+  <p class="foot-filing mono"><a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">粤ICP备2026118740号-1</a> · <a href="https://beian.mps.gov.cn/#/query/webSearch?code=44030002016558" target="_blank" rel="noopener noreferrer">粤公网安备44030002016558号</a></p>
+</footer>
+
+<script src="script.js"></script>
+</body>
+</html>

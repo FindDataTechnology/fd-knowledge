@@ -1,0 +1,54 @@
+{
+  "name": "@finddatatechnology/fd-knowledge",
+  "version": "0.1.0",
+  "description": "\u77e5\u5e93 (fd-knowledge) \u2014 standalone knowledge base core, storage ports, REST and read-only MCP faces",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./core": "./src/core/index.js",
+    "./ports": "./src/ports/index.js",
+    "./http": "./src/http/index.js",
+    "./mcp": "./src/mcp/index.js",
+    "./cli": "./src/cli.js"
+  },
+  "bin": {
+    "knowledge": "src/cli.js"
+  },
+  "scripts": {
+    "test": "node --test test/",
+    "lint": "node --check src/index.js && node --check src/cli.js",
+    "check:version": "node scripts/check-knowledge-pkg.mjs",
+    "build": "node -e \"console.log('fd-knowledge is plain JS; no build step')\"",
+    "check:clean": "node scripts/check-clean-env.mjs"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "dependencies": {
+    "express": "^4.21.0",
+    "js-yaml": "^4.1.0",
+    "node-schedule": "^2.1.1"
+  },
+  "optionalDependencies": {
+    "better-sqlite3": "^13.0.0"
+  },
+  "keywords": [
+    "knowledge",
+    "wiki",
+    "okf",
+    "mcp",
+    "fd-knowledge"
+  ],
+  "author": "FindDataTechnology",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/FindDataTechnology/fd-knowledge.git"
+  },
+  "files": [
+    "src",
+    "README.md",
+    "LICENSE"
+  ]
+}
