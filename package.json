@@ -50,6 +50,7 @@
   "files": [
     "src",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "package.json"
   ]
 }
