@@ -163,7 +163,7 @@ export function handleRpc(msg) {
       result: {
         protocolVersion: params?.protocolVersion || "2024-11-05",
         capabilities: { tools: {} },
-        serverInfo: { name: "fd-knowledge", version: "0.1.0" },
+        serverInfo: { name: "fd-knowledge", version: "0.1.1" },
       },
     };
   }
