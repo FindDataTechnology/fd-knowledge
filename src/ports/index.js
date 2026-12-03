@@ -46,10 +46,6 @@ const SCHEMA = `
   );
   CREATE INDEX IF NOT EXISTS idx_knowledge_links_to ON knowledge_links(to_id);
   CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_fts USING fts5(text, id UNINDEXED, title UNINDEXED);
-  CREATE TABLE IF NOT EXISTS knowledge_vectors (
-    id TEXT NOT NULL, loc INTEGER NOT NULL, vector BLOB NOT NULL, model TEXT, dim INTEGER,
-    PRIMARY KEY (id, loc)
-  );
   CREATE TABLE IF NOT EXISTS knowledge_digests (
     id INTEGER PRIMARY KEY AUTOINCREMENT, ran_at TEXT NOT NULL,
     ok INTEGER NOT NULL, delivered INTEGER NOT NULL DEFAULT 0, summary_json TEXT
