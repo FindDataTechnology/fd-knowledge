@@ -143,48 +143,32 @@ POST /api/knowledge/pages/:id/attest
 
 ## MCP 工具
 
+MCP 面是只读的（写入/审核/发布留在须鉴权的 REST/portal 面）。实际暴露 4 个工具：
+
 ```json
 {
+  "name": "search_knowledge",
+  "description": "Search knowledge concepts by free text",
+  "inputSchema": { "type": "object", "properties": { "query": {}, "limit": {} }, "required": ["query"] }
+}
+{
   "name": "read_page",
-  "description": "Read a knowledge concept by id",
+  "description": "Read one knowledge concept by id",
   "inputSchema": { "type": "object", "properties": { "id": { "type": "string" } }, "required": ["id"] }
 }
 {
-  "name": "write_page",
-  "description": "Create or update a knowledge concept",
-  "inputSchema": { "type": "object", "properties": { "id": {}, "type": {}, "title": {}, "description": {}, "body": {}, "space": {}, "status": {} } }
+  "name": "search_feed",
+  "description": "Search concepts through a feed (slice enforced)",
+  "inputSchema": { "type": "object", "properties": { "query": {}, "feedId": {}, "limit": {} }, "required": ["query", "feedId"] }
 }
 {
-  "name": "verify_page",
-  "description": "Record human review (requires human actor)",
-  "inputSchema": { "type": "object", "properties": { "id": { "type": "string" } }, "required": ["id"] }
-}
-{
-  "name": "link_pages",
-  "description": "Add/remove link between concepts",
-  "inputSchema": { "type": "object", "properties": { "from": {}, "to": {}, "remove": {} }, "required": ["from", "to"] }
-}
-{
-  "name": "search_pages",
-  "description": "Search concepts by keyword",
-  "inputSchema": { "type": "object", "properties": { "query": {}, "limit": {}, "includeDeprecated": {} }, "required": ["query"] }
-}
-{
-  "name": "list_pages",
-  "description": "List concepts",
-  "inputSchema": { "type": "object", "properties": { "includeBody": {}, "scope": { "enum": ["own", "shared", "all"] } } }
-}
-{
-  "name": "rebuild_index",
-  "description": "Rebuild search index from Markdown",
-  "inputSchema": { "type": "object", "properties": {} }
-}
-{
-  "name": "get_health",
-  "description": "Run lint and return health report",
-  "inputSchema": { "type": "object", "properties": {} }
+  "name": "read_feed_page",
+  "description": "Read one concept through a feed (slice enforced)",
+  "inputSchema": { "type": "object", "properties": { "id": {}, "feedId": {} }, "required": ["id", "feedId"] }
 }
 ```
+
+索引在 `serve`/`mcp` 启动时幂等检查（`ensureIndexReady()`）：索引为空或落后于 bundle 就从 Markdown 重建。需要显式重建时调用 `POST /api/knowledge/reindex`；MCP 不暴露 `rebuild_index`。索引未就绪时搜索返回 `knowledge_index_not_ready` 错误，而不是空命中。
 
 ### mcp.json 示例
 
@@ -223,17 +207,17 @@ knowledge map                # 生成 index.md
 
 核心通过 `StoragePort` 接口访问持久状态，提供两个实现：
 
-### host-adapter (better-sqlite3)
+### node:sqlite（零依赖）
 ```js
-import { createHostAdapter } from "fd-knowledge/ports";
-const port = createHostAdapter({ dbPath: "./knowledge.db" });
+import { createNodeSqlitePort } from "fd-knowledge/ports";
+const port = createNodeSqlitePort("./knowledge.db");
+// 需要 Node 22+ 且启用 --experimental-sqlite
 ```
 
-### zero-dep-adapter (node:sqlite)
+### better-sqlite3（可选依赖）
 ```js
-import { createZeroDepAdapter } from "fd-knowledge/ports";
-const port = createZeroDepAdapter({ dbPath: "./knowledge.db" });
-// 需要 Node 22+ 且启用 --experimental-sqlite
+import { createBetterSqlitePort } from "fd-knowledge/ports";
+const port = createBetterSqlitePort("./knowledge.db");
 ```
 
 两个实现通过同一套测试验证等价性。
@@ -242,13 +226,16 @@ const port = createZeroDepAdapter({ dbPath: "./knowledge.db" });
 
 ```js
 // paas 侧：依赖 fd-knowledge，仅保留薄接线
-import { createHostAdapter } from "fd-knowledge/ports";
-import { createKnowledgeHttpApp } from "fd-knowledge/http";
-import { createMcpServer } from "fd-knowledge/mcp";
+import { configureKnowledge, ensureIndexReady } from "fd-knowledge";
+import { createBetterSqlitePort } from "fd-knowledge/ports";
+import { createKnowledgeApp } from "fd-knowledge/http";
 
-const port = createHostAdapter({ dbPath: process.env.DB_PATH });
-const app = createKnowledgeHttpApp({ storagePort: port, knowledgeDir: process.env.KNOWLEDGE_DIR });
-// app 已包含所有 /api/knowledge/* 路由
+configureKnowledge({
+  knowledgeDir: process.env.KNOWLEDGE_DIR,
+  storagePort: createBetterSqlitePort(process.env.DB_PATH),
+});
+ensureIndexReady();               // 启动即就绪，幂等
+const app = createKnowledgeApp(); // 已包含所有 /api/knowledge/* 路由
 ```
 
 版本对齐：`scripts/check-knowledge-pkg.mjs` 对比运行时版本与发布清单，错配非零退出。
@@ -295,18 +282,14 @@ spec:
 # 安装依赖
 npm ci
 
-# 构建（复制 src -> dist）
-npm ci
-
-# 运行测试（两种存储端口各跑一遍）
+# 运行测试
 npm test
-KNOWLEDGE_ZERO_DEP=1 npm test
 
 # 启动 HTTP 服务
-npm run serve
+node src/cli.js serve
 
 # 启动 MCP stdio
-node dist/mcp/index.js
+node src/cli.js mcp
 ```
 
 ## 许可证

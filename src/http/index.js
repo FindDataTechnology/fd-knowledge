@@ -85,6 +85,9 @@ export function registerKnowledgeRoutes({ app, humanActor = defaultHumanActor, c
         .filter((hit) => knowledge.getConcept(hit.id, { groups }));
       res.json({ query: q, hits });
     } catch (err) {
+      if (err.message === "knowledge_index_not_ready") {
+        return res.status(503).json({ error: err.message, indexReady: false });
+      }
       res.status(500).json({ error: err.message });
     }
   });
@@ -352,6 +355,9 @@ export function registerKnowledgeRoutes({ app, humanActor = defaultHumanActor, c
       });
       res.json({ query: q, ...result });
     } catch (err) {
+      if (err.message === "knowledge_index_not_ready") {
+        return res.status(503).json({ error: err.message, indexReady: false });
+      }
       if (err.code === "FEED_NOT_FOUND") return res.status(404).json({ error: "Feed not found" });
       if (err.code === "FEED_DISABLED") return res.status(403).json({ error: "Feed disabled" });
       if (err.code === "FEED_EXPIRED") return res.status(403).json({ error: "Feed expired" });
@@ -509,7 +515,7 @@ export function registerKnowledgeRoutes({ app, humanActor = defaultHumanActor, c
   app.get("/api/knowledge/health", (_req, res) => {
     try {
       const result = lintBundle(knowledge.knowledgeDir());
-      res.json({ ...result, report: formatReport(result) });
+      res.json({ ...result, ...knowledge.indexStatus(), report: formatReport(result) });
     } catch (err) {
       res.status(500).json({ error: err.message, degraded: true });
     }

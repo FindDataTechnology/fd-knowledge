@@ -1,13 +1,14 @@
 import express from "express";
 import path from "node:path";
 import { registerKnowledgeRoutes } from "./index.js";
-import { configureKnowledge, knowledgeDir } from "../core/knowledge-store.js";
+import { configureKnowledge, knowledgeDir, ensureIndexReady } from "../core/knowledge-store.js";
 import { setPublicDir } from "../core/knowledge-publication.js";
 import { createNodeSqlitePort } from "../ports/index.js";
 
 // Build an Express app. The caller owns identity (humanActor/callerGroups) and
 // the data root; this function only wires the knowledge surfaces.
 export function createKnowledgeApp({ humanActor, callerGroups } = {}) {
+  ensureIndexReady({ log: (line) => process.stderr.write(`${line}\n`) });
   const app = express();
   app.use(express.json({ limit: "5mb" }));
   registerKnowledgeRoutes({ app, humanActor, callerGroups });

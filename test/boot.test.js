@@ -1,0 +1,122 @@
+// Cold-start path: a fresh process with an existing Markdown bundle and an
+// empty index must serve real search hits, and must say "not ready" rather
+// than "no matches" before the index exists.
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { fileURLToPath } from "node:url";
+import { startServer } from "../src/http/server.js";
+import {
+  configureKnowledge,
+  searchConcepts,
+  ensureIndexReady,
+} from "../src/core/knowledge-store.js";
+import { createNodeSqlitePort } from "../src/ports/index.js";
+
+const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src/cli.js");
+
+function seedBundle() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "fdk-boot-"));
+  const dir = path.join(root, "knowledge");
+  fs.mkdirSync(path.join(dir, "notes"), { recursive: true });
+  for (const [rel, title, body] of [
+    ["notes/refund.md", "Refund policy", "Refunds within thirty days."],
+    ["notes/shipping.md", "Shipping policy", "Ships within two days."],
+  ]) {
+    fs.writeFileSync(
+      path.join(dir, rel),
+      `---\ntype: Reference\ntitle: ${title}\ndescription: ${title}\n---\n\n${body}\n`,
+    );
+  }
+  return root;
+}
+
+test("HTTP startServer indexes an existing bundle on boot", async () => {
+  const root = seedBundle();
+  const server = startServer({ port: 0, dataDir: root, dbPath: path.join(root, "index.db") });
+  await once(server, "listening");
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const res = await fetch(`${base}/api/knowledge/search?q=refund`);
+    const body = await res.json();
+    assert.equal(res.status, 200);
+    assert.ok(
+      body.hits.some((h) => h.id === "notes/refund"),
+      `cold-start search must hit, got ${JSON.stringify(body)}`,
+    );
+
+    const health = await (await fetch(`${base}/api/knowledge/health`)).json();
+    assert.equal(health.indexReady, true);
+    assert.equal(health.indexedConcepts, 2);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("search before readiness is not-ready, not an empty hit list", () => {
+  const root = seedBundle();
+  configureKnowledge({
+    knowledgeDir: path.join(root, "knowledge"),
+    storagePort: createNodeSqlitePort(path.join(root, "index.db")),
+  });
+  assert.throws(() => searchConcepts("refund"), /knowledge_index_not_ready/);
+  ensureIndexReady();
+  assert.ok(searchConcepts("refund").some((h) => h.id === "notes/refund"));
+});
+
+test("ensureIndexReady does not rebuild an already-ready index", () => {
+  const root = seedBundle();
+  const port = createNodeSqlitePort(path.join(root, "index.db"));
+  let rebuilds = 0;
+  const replace = port.replaceKnowledgeIndex.bind(port);
+  port.replaceKnowledgeIndex = (...args) => {
+    rebuilds += 1;
+    return replace(...args);
+  };
+  configureKnowledge({ knowledgeDir: path.join(root, "knowledge"), storagePort: port });
+  const first = ensureIndexReady();
+  assert.equal(rebuilds, 1);
+  const second = ensureIndexReady();
+  assert.equal(rebuilds, 1, "second boot must not full-rebuild");
+  assert.equal(first.indexedConcepts, 2);
+  assert.equal(second.indexReady, true);
+});
+
+test("MCP stdio boot searches an existing bundle", async () => {
+  const root = seedBundle();
+  const child = spawn(process.execPath, [CLI, "mcp", "--data-dir", root], { stdio: ["pipe", "pipe", "pipe"] });
+  let out = "";
+  child.stdout.setEncoding("utf8");
+  child.stdout.on("data", (chunk) => (out += chunk));
+  child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} }) + "\n");
+  child.stdin.write(
+    JSON.stringify({
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/call",
+      params: { name: "search_knowledge", arguments: { query: "refund" } },
+    }) + "\n",
+  );
+  try {
+    await waitFor(() => out.includes("notes/refund") || out.includes("No matches"), 5000);
+    assert.match(out, /notes\/refund/, `MCP cold-start search must hit, got ${out}`);
+  } finally {
+    child.kill();
+  }
+});
+
+function waitFor(predicate, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const started = Date.now();
+    const tick = () => {
+      if (predicate()) return resolve();
+      if (Date.now() - started > timeoutMs) return reject(new Error("timed out"));
+      setTimeout(tick, 25);
+    };
+    tick();
+  });
+}

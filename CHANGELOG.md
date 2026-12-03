@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-04
+
+### Fixed
+- Cold start no longer serves an empty index as "no matches": `startServer` / `createKnowledgeApp` / MCP `serveStdio` run an idempotent `ensureIndexReady()` that rebuilds only when the index is empty or behind the bundle.
+- Search reports `knowledge_index_not_ready` (HTTP 503) instead of an empty hit list while the index is unbuilt.
+- `/api/knowledge/health` now includes `indexedConcepts`, `bundledConcepts`, `indexReady`, `indexStale`.
+- README now documents the actual read-only MCP tools and the current port/API exports.
+
+
 ### Added
 - Initial release of fd-knowledge (知库) — standalone knowledge base for AI agents
 - OKF v0.3 format support (11 house types, trust/lifecycle/provenance)
