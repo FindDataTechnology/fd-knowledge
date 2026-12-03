@@ -17,7 +17,7 @@
     "knowledge": "src/cli.js"
   },
   "scripts": {
-    "test": "node --test test/",
+    "test": "node --test \"test/**/*.test.js\"",
     "lint": "node --check src/index.js && node --check src/cli.js",
     "check:version": "node scripts/check-knowledge-pkg.mjs",
     "build": "node -e \"console.log('fd-knowledge is plain JS; no build step')\"",
