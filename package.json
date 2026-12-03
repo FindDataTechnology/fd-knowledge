@@ -11,7 +11,7 @@
     "./http": "./src/http/index.js",
     "./mcp": "./src/mcp/index.js",
     "./cli": "./src/cli.js",
-    "./core/*": "./src/core/*.js"
+    "./core/*": "./src/core/*"
   },
   "bin": {
     "knowledge": "src/cli.js"
