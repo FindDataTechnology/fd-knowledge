@@ -155,11 +155,13 @@ a:focus-visible {
 }
 .hero-kicker {
   font-family: var(--font-mono);
-  font-size: 11.5px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-size: 13px;
+  letter-spacing: 0;
   color: var(--cyan);
-  margin: 0 0 22px 0;
+  margin: 0 0 18px 0;
+  /* Reads as the first line of the title block, not as a label sitting on top
+     of it: same size as body, sentence case, no tracking. The uppercase
+     wide-tracked eyebrow above a 76px headline is the generic AI-SaaS hero. */
 }
 .hero-title {
   font-family: var(--font-serif);
