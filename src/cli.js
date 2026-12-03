@@ -32,8 +32,12 @@ function resolvePaths(values = {}) {
   return { dataDir, dir, dbPath };
 }
 
-function main(argv) {
+async function main(argv) {
   const [command, ...rest] = argv;
+  if (command === "--version" || command === "-v") {
+    process.stdout.write(`${JSON.parse((await import("node:fs")).readFileSync(new URL("../package.json", import.meta.url), "utf8")).version}\n`);
+    return;
+  }
   if (!command || command === "--help" || command === "-h") {
     process.stdout.write(`${HELP}\n`);
     return;
@@ -119,7 +123,7 @@ function main(argv) {
 }
 
 try {
-  main(process.argv.slice(2));
+  await main(process.argv.slice(2));
 } catch (err) {
   process.stderr.write(`${err.message}\n`);
   process.exitCode = 1;
