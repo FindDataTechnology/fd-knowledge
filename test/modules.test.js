@@ -7,8 +7,8 @@ import { splitFrontmatter, dumpPage, trustTier, conceptIdFromRel, relFromConcept
 import { lintConcept, lintBundle } from "../src/core/knowledge-lint.js";
 import { buildIndexMap, generateIndexMap } from "../src/core/knowledge-map.js";
 import { exportBundle, importBundle } from "../src/core/knowledge-bundle-io.js";
-import { publishPublicConcept, configureKnowledge, declareCitations, proposeReviewQueue } from "../src/core/knowledge-store.js";
-import { setPublicDir, listPublicProjections, publicationEnabled } from "../src/core/knowledge-publication.js";
+import { publishPublicConcept, configureKnowledge, declareCitations, proposeReviewQueue, deleteConcept, writeConcept, getConcept, renameConcept } from "../src/core/knowledge-store.js";
+import { setPublicDir, listPublicProjections, publicationEnabled, getPublicProjection } from "../src/core/knowledge-publication.js";
 import { computeDigest, digestStatus } from "../src/core/knowledge-digest.js";
 import { knowledgeMetrics } from "../src/core/knowledge-metrics.js";
 import { listComputations } from "../src/core/knowledge-attest.js";
@@ -76,6 +76,43 @@ test("public publication writes a projection and hides internals", () => {
   const pages = listPublicProjections();
   assert.ok(pages.some((p) => p.id === "notes/pub"));
   assert.equal(JSON.stringify(pages).includes("verified_by"), false);
+});
+
+// Negative arm 1: on the old store this stayed 200 with the old body.
+test("deleting a published page withdraws its public projection", () => {
+  const { root, dir } = setup();
+  setPublicDir(path.join(root, "public"));
+  writePage(dir, "notes/gone.md", { type: "Note", title: "Gone", audience: "public" }, "old body");
+  publishPublicConcept("notes/gone");
+  assert.ok(getPublicProjection("notes/gone"));
+
+  assert.equal(deleteConcept("notes/gone"), true);
+  assert.equal(getPublicProjection("notes/gone"), null);
+  assert.equal(listPublicProjections().some((p) => p.id === "notes/gone"), false);
+  // withdraw is idempotent: the second delete reports "nothing to delete" only
+  assert.equal(deleteConcept("notes/gone"), false);
+});
+
+// Negative arm 2: on the old store the anonymous projection kept the old body.
+test("editing a published page refreshes its public projection", () => {
+  const { root, dir } = setup();
+  setPublicDir(path.join(root, "public"));
+  writePage(dir, "notes/edit.md", { type: "Note", title: "Edit", audience: "public" }, "old body");
+  publishPublicConcept("notes/edit");
+
+  const concept = getConcept("notes/edit");
+  writeConcept({ id: "notes/edit", frontmatter: concept.frontmatter, body: "new body" });
+  assert.equal(getPublicProjection("notes/edit").body, "new body");
+});
+
+test("renaming a published page withdraws the old projection", () => {
+  const { root, dir } = setup();
+  setPublicDir(path.join(root, "public"));
+  writePage(dir, "notes/old.md", { type: "Note", title: "Old", audience: "public" }, "body");
+  publishPublicConcept("notes/old");
+  renameConcept("notes/old", "notes/new");
+  assert.equal(getPublicProjection("notes/old"), null);
+  assert.equal(getPublicProjection("notes/new"), null);
 });
 
 test("digest, metrics, attestations and review queue read from the port", () => {

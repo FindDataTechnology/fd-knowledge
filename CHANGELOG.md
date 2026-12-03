@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-04
+
+### Fixed
+- Deleting a page withdraws its public projection (anonymous read now 404s instead of serving the deleted body).
+- Renaming a page withdraws the old id's projection.
+- Editing a published page refreshes its public projection instead of leaving the old body public.
+- An author can withdraw their own public projection; `platform` admins can still withdraw any page.
+
 ### Added
 - Initial release of fd-knowledge (知库) — standalone knowledge base for AI agents
 - OKF v0.3 format support (11 house types, trust/lifecycle/provenance)

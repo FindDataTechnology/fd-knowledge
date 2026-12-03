@@ -385,7 +385,11 @@ export function writeConcept({ id, frontmatter, body, rel }) {
   if (errors.length) throw new Error(errors.map((d) => d.message).join("; "));
   atomicWrite(path.join(ensureDir(), conceptRel), dumpPage({ frontmatter, body: body ?? "" }));
   rebuildIndex();
-  return getConcept(conceptIdFromRel(conceptRel));
+  const concept = getConcept(conceptIdFromRel(conceptRel));
+  // An explicitly published page stays in sync: an edit must not leave the
+  // anonymous projection serving the old body.
+  if (concept && getPublicProjection(concept.id)) writePublicProjection(publicProjection(concept));
+  return concept;
 }
 
 export function createConcept({
@@ -425,6 +429,9 @@ export function deleteConcept(id) {
   if (!fs.existsSync(abs)) return false;
   fs.rmSync(abs);
   rebuildIndex();
+  // Deleting the source withdraws its public projection: the anonymous surface
+  // must 404 instead of serving the old body. Idempotent when nothing was published.
+  removePublicProjection(id);
   return true;
 }
 
@@ -564,6 +571,9 @@ export function renameConcept(oldId, newId, { keepStub = false, by = "process:re
     atomicWrite(oldAbs, dumpPage({ frontmatter: stub, body: `Moved to [${moved.title}](/${newRel}).\n` }));
   }
   rebuildIndex();
+  // The old id no longer names a live page; its projection must not keep
+  // serving the old body under the old address.
+  removePublicProjection(oldId);
   return getConcept(conceptIdFromRel(newRel));
 }
 

@@ -173,7 +173,13 @@ export function registerKnowledgeRoutes({ app, humanActor = defaultHumanActor, c
   });
   app.delete("/api/knowledge/pages/:id(*)/publish-public", (req, res) => {
     const groups = req.user?.groups || [];
-    if (!groups.includes("platform")) return res.status(403).json({ error: "platform admin required" });
+    // Authors may withdraw their own page; platform admins may withdraw any.
+    // Withdrawing is strictly less exposing than publishing, so ownership is
+    // enough (no audience check).
+    const own = knowledge.getConcept(req.params.id);
+    if (!groups.includes("platform") && (!own || own.scope !== "own")) {
+      return res.status(403).json({ error: "owner or platform admin required" });
+    }
     try {
       const removed = knowledge.unpublishPublicConcept(req.params.id);
       if (!removed) return res.status(404).json({ error: "Not found" });
