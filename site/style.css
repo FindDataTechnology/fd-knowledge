@@ -202,7 +202,7 @@ a:focus-visible {
 .cta-ghost:hover { text-decoration: none; color: #63dce3; }
 .hero-proof {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 14px;
   color: var(--ink-faint);
   max-width: 40ch;
 }
