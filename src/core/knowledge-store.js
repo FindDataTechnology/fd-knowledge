@@ -63,6 +63,17 @@ export function getStoragePort() {
 let configuredKnowledgeDir = path.resolve("knowledge");
 let configuredSharedDir = null;
 let configuredDefaultAudience = null;
+// Hosts that resolve roots from per-request/per-cell state install a resolver.
+let configResolver = null;
+
+export function setKnowledgeConfigResolver(fn) {
+  configResolver = fn;
+}
+
+function resolved(key, fallback) {
+  const value = configResolver?.()[key];
+  return value === undefined ? fallback : value;
+}
 
 export function configureKnowledge(options = {}) {
   if (options.storagePort !== undefined) setStoragePort(options.storagePort);
@@ -89,7 +100,7 @@ const TEMPLATES = {
 const INDEX_FILE_SKIP = new Set([".git", "node_modules"]);
 
 export function knowledgeDir() {
-  return configuredKnowledgeDir;
+  return path.resolve(resolved("knowledgeDir", configuredKnowledgeDir));
 }
 
 function ensureDir() {
@@ -165,7 +176,7 @@ export function getConcept(id, opts = {}) {
 // Shared concepts are read by walking the configured directory, not indexed:
 // the owner index stays authoritative and cannot collide with a team copy.
 export function sharedDir() {
-  return configuredSharedDir || null;
+  return resolved("sharedDir", configuredSharedDir) || null;
 }
 
 export function sharingEnabled() {
@@ -183,7 +194,7 @@ export const OPEN_AUDIENCE = "team";
 export const ADMIN_GROUP = "platform";
 
 export function defaultAudience() {
-  return configuredDefaultAudience || OPEN_AUDIENCE;
+  return resolved("defaultAudience", configuredDefaultAudience) || OPEN_AUDIENCE;
 }
 
 export function audienceOf(frontmatter = {}) {

@@ -12,13 +12,18 @@ import path from "node:path";
 
 // The public projection directory is injected by the caller; unset = disabled.
 let configuredPublicDir = null;
+let publicDirResolver = null;
+
+export function setPublicDirResolver(fn) {
+  publicDirResolver = fn;
+}
 
 export function setPublicDir(dir) {
   configuredPublicDir = dir ? path.resolve(dir) : null;
 }
 
 export function publicDir() {
-  return configuredPublicDir;
+  return publicDirResolver?.() ?? configuredPublicDir;
 }
 
 export function publicationEnabled() {
