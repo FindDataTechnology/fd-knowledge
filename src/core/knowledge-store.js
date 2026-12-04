@@ -96,6 +96,48 @@ export function isIndexReady() {
   return indexReady;
 }
 
+// The index is current only when it mirrors every file's derived content, not
+// just the file count: a same-count edit leaves stale snippets, and a deleted
+// file's rows survive a count-only check.
+function bundleMatchesIndex() {
+  let rows;
+  try {
+    rows = getStoragePort().listKnowledgePageRows();
+  } catch {
+    return false;
+  }
+  const expected = [];
+  for (const rel of walkMarkdown(knowledgeDir())) {
+    try {
+      const page = readRel(rel);
+      if (!isValidType(page.frontmatter)) continue;
+      expected.push(conceptMeta({ frontmatter: page.frontmatter, body: page.body, rel }));
+    } catch {
+      return false;
+    }
+  }
+  if (rows.length !== expected.length) return false;
+  const byRel = new Map(rows.map((row) => [row.rel, row]));
+  if (byRel.size !== rows.length) return false;
+  for (const meta of expected) {
+    const row = byRel.get(meta.rel);
+    if (!row) return false;
+    if (
+      JSON.stringify([
+        row.id, row.rel, row.type, row.title, row.description, row.status, row.trust,
+        row.generated_by, row.generated_at, row.verified_by, row.verified_at, row.superseded_by, row.body,
+      ]) !==
+      JSON.stringify([
+        meta.id, meta.rel, meta.type, meta.title, meta.description, meta.status, meta.trust,
+        meta.generatedBy, meta.generatedAt, meta.verifiedBy, meta.verifiedAt, meta.supersededBy, meta.body,
+      ])
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export function indexStatus() {
   let indexedConcepts = 0;
   try {
@@ -113,13 +155,13 @@ export function indexStatus() {
     indexedConcepts,
     bundledConcepts,
     indexReady,
-    indexStale: bundledConcepts > indexedConcepts,
+    indexStale: !bundleMatchesIndex(),
   };
 }
 
 export function ensureIndexReady({ log = () => {} } = {}) {
   const before = indexStatus();
-  if (before.bundledConcepts === 0 || before.indexedConcepts >= before.bundledConcepts) {
+  if (!before.indexStale) {
     indexReady = true;
     log(`[knowledge] index ready (${before.indexedConcepts}/${before.bundledConcepts} concepts)`);
     return indexStatus();

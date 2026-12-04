@@ -86,6 +86,53 @@ test("ensureIndexReady does not rebuild an already-ready index", () => {
   assert.equal(second.indexReady, true);
 });
 
+test("same-count content change rebuilds the index", () => {
+  const root = seedBundle();
+  const port = createNodeSqlitePort(path.join(root, "index.db"));
+  configureKnowledge({ knowledgeDir: path.join(root, "knowledge"), storagePort: port });
+  ensureIndexReady();
+  assert.ok(searchConcepts("refund").some((h) => h.id === "notes/refund"));
+
+  const file = path.join(root, "knowledge", "notes", "refund.md");
+  fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace("thirty days", "ninety days"));
+
+  const status = ensureIndexReady();
+  assert.equal(status.indexedConcepts, 2, "same file count");
+  assert.ok(status.indexReady);
+  assert.ok(searchConcepts("ninety").some((h) => h.id === "notes/refund"), "new body must be searchable");
+  assert.equal(searchConcepts("thirty").some((h) => h.id === "notes/refund"), false, "old body must be gone");
+});
+
+test("delete one page and add one page keeps the index aligned", () => {
+  const root = seedBundle();
+  const port = createNodeSqlitePort(path.join(root, "index.db"));
+  configureKnowledge({ knowledgeDir: path.join(root, "knowledge"), storagePort: port });
+  ensureIndexReady();
+
+  fs.rmSync(path.join(root, "knowledge", "notes", "refund.md"));
+  fs.writeFileSync(
+    path.join(root, "knowledge", "notes", "returns.md"),
+    "---\ntype: Reference\ntitle: Returns\ndescription: Returns\n---\n\nReturns within ninety days.\n",
+  );
+
+  const status = ensureIndexReady();
+  assert.equal(status.indexedConcepts, 2);
+  assert.ok(searchConcepts("returns").some((h) => h.id === "notes/returns"), "added page searchable");
+  assert.equal(searchConcepts("refund").some((h) => h.id === "notes/refund"), false, "deleted page must not hit");
+});
+
+test("residual index rows are rebuilt away", () => {
+  const root = seedBundle();
+  const port = createNodeSqlitePort(path.join(root, "index.db"));
+  configureKnowledge({ knowledgeDir: path.join(root, "knowledge"), storagePort: port });
+  ensureIndexReady();
+
+  fs.rmSync(path.join(root, "knowledge", "notes", "refund.md"));
+  const status = ensureIndexReady();
+  assert.equal(status.indexedConcepts, 1, "row for the deleted file must be dropped");
+  assert.equal(searchConcepts("refund").some((h) => h.id === "notes/refund"), false);
+});
+
 test("MCP stdio boot searches an existing bundle", async () => {
   const root = seedBundle();
   const child = spawn(process.execPath, [CLI, "mcp", "--data-dir", root], { stdio: ["pipe", "pipe", "pipe"] });
