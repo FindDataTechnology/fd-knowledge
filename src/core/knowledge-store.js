@@ -669,6 +669,30 @@ function rewriteLinkTargets(body, fromRel, oldId, newRel) {
   });
 }
 
+// related ids are bare concept ids; superseded_by may carry a leading slash and
+// .md. Keep the caller's shape, rewrite only the path.
+function rewriteConceptRef(value, oldId, newId) {
+  if (typeof value !== "string") return value;
+  const bare = value.replace(/^\//, "").replace(/\.md$/i, "");
+  const oldBare = String(oldId).replace(/^\//, "").replace(/\.md$/i, "");
+  if (bare !== oldBare) return value;
+  return `${value.startsWith("/") ? "/" : ""}${newId}${/\.md$/i.test(value) ? ".md" : ""}`;
+}
+
+function rewriteFrontmatterRefs(frontmatter, oldId, newId) {
+  if (!frontmatter || typeof frontmatter !== "object") return frontmatter;
+  let next = frontmatter;
+  if (Array.isArray(frontmatter.related)) {
+    const related = frontmatter.related.map((v) => rewriteConceptRef(v, oldId, newId));
+    if (related.some((v, i) => v !== frontmatter.related[i])) next = { ...next, related };
+  }
+  if (frontmatter.superseded_by !== undefined) {
+    const superseded = rewriteConceptRef(frontmatter.superseded_by, oldId, newId);
+    if (superseded !== frontmatter.superseded_by) next = { ...next, superseded_by: superseded };
+  }
+  return next;
+}
+
 export function renameConcept(oldId, newId, { keepStub = false, by = "process:rename" } = {}) {
   const oldRel = relFromConceptId(oldId);
   const newRel = relFromConceptId(newId);
@@ -682,18 +706,23 @@ export function renameConcept(oldId, newId, { keepStub = false, by = "process:re
   const moved = getConcept(oldId);
   if (!moved) throw new Error("concept is not a valid concept");
 
+  const newConceptId = newId.replace(/\.md$/i, "");
   const rewritten = [];
   for (const rel of walkMarkdown(knowledgeDir())) {
     if (rel === oldRel) continue;
     const page = readRel(rel);
     const body = rewriteLinkTargets(page.body, rel, oldId, newRel);
-    if (body !== page.body) rewritten.push({ rel, frontmatter: page.frontmatter, body });
+    const frontmatter = rewriteFrontmatterRefs(page.frontmatter, oldId, newConceptId);
+    if (body !== page.body || frontmatter !== page.frontmatter) {
+      rewritten.push({ rel, frontmatter, body });
+    }
   }
   const movedBody = rewriteLinkTargets(moved.body, oldRel, oldId, newRel);
+  const movedFrontmatter = rewriteFrontmatterRefs(moved.frontmatter, oldId, newConceptId);
   for (const item of rewritten) {
     atomicWrite(path.join(knowledgeDir(), item.rel), dumpPage({ frontmatter: item.frontmatter, body: item.body }));
   }
-  atomicWrite(newAbs, dumpPage({ frontmatter: moved.frontmatter, body: movedBody }));
+  atomicWrite(newAbs, dumpPage({ frontmatter: movedFrontmatter, body: movedBody }));
   fs.rmSync(oldAbs);
   if (keepStub) {
     const stub = {
@@ -791,6 +820,21 @@ function priorScore(hit) {
   return s;
 }
 
+// Follow superseded_by to a live concept. A dangling or cyclic chain has no
+// current answer, so search must not fall back to the deprecated page.
+function resolveReplacement(id) {
+  let current = String(id ?? "").replace(/^\//, "").replace(/\.md$/i, "");
+  const seen = new Set();
+  while (current && !seen.has(current)) {
+    seen.add(current);
+    const concept = getConcept(current);
+    if (!concept) return null;
+    if (concept.status !== "deprecated") return concept;
+    current = concept.supersededBy ? String(concept.supersededBy).replace(/^\//, "").replace(/\.md$/i, "") : "";
+  }
+  return null;
+}
+
 export function searchConcepts(query, { limit = 10, includeDeprecated = false, groups } = {}) {
   assertIndexReady();
   const base = lexicalConceptHits(query, { limit: Math.max(limit * 2, 10) });
@@ -803,7 +847,7 @@ export function searchConcepts(query, { limit = 10, includeDeprecated = false, g
     if (!hit) continue;
     if (hit.status === "deprecated") {
       if (hit.supersededBy) {
-        const replacement = getConcept(hit.supersededBy.replace(/\.md$/, "").replace(/^\//, ""));
+        const replacement = resolveReplacement(hit.supersededBy);
         const replHit = replacement && {
           kind: "concept",
           id: replacement.id,

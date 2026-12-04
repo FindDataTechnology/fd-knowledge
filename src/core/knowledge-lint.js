@@ -76,6 +76,11 @@ export function lintConcept({ rel, frontmatter = {}, parseError = false }) {
 export function lintBundle(bundleDir, { now = Date.now(), reviewAgeDays = 0 } = {}) {
   const { concepts, indexLinks } = readBundle(bundleDir);
   const ids = new Set(concepts.map((c) => c.id));
+  const byId = new Map(concepts.map((c) => [c.id, c]));
+  const supersededTarget = (fm) => {
+    const value = supersededBy(fm);
+    return typeof value === "string" && value ? value.replace(/^\//, "").replace(/\.md$/i, "") : null;
+  };
   const inbound = new Map();
   const diagnostics = [];
 
@@ -129,6 +134,28 @@ export function lintBundle(bundleDir, { now = Date.now(), reviewAgeDays = 0 } = 
     }
     if (statusOf(c.frontmatter) === "deprecated" && !supersededBy(c.frontmatter)) {
       diagnostics.push(diag("warning", "deprecated-without-replacement", c.rel, "deprecated concept has no `superseded_by`"));
+    }
+    const target = supersededTarget(c.frontmatter);
+    if (target) {
+      if (!ids.has(target)) {
+        diagnostics.push(diag("warning", "unresolved-superseded-by", c.rel, `superseded_by target does not exist: ${target}`));
+      }
+      const chain = new Set([c.id]);
+      let cursor = target;
+      let cyclic = false;
+      while (cursor) {
+        if (chain.has(cursor)) {
+          cyclic = true;
+          break;
+        }
+        chain.add(cursor);
+        const next = byId.get(cursor);
+        if (!next) break;
+        cursor = supersededTarget(next.frontmatter);
+      }
+      if (cyclic) {
+        diagnostics.push(diag("error", "superseded-cycle", c.rel, `superseded_by chain cycles at ${cursor}`));
+      }
     }
     if (isStale(c.frontmatter)) {
       diagnostics.push(diag("warning", "stale", c.rel, "concept is past `stale_after`"));
