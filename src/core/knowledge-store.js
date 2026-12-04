@@ -186,11 +186,44 @@ function walkMarkdown(dir, base = dir, out = []) {
   return out;
 }
 
+// Resolve a bundle-relative path inside `root`. Rejects absolute paths and any
+// `..` segment, then realpaths the deepest existing ancestor so a symlinked
+// directory cannot carry a read/write/delete outside the bundle.
+function resolveInside(root, rel) {
+  const raw = String(rel ?? "").replace(/\\/g, "/");
+  if (!raw || raw.startsWith("/")) return null;
+  if (raw.split("/").some((seg) => seg === "..")) return null;
+  const rootAbs = path.resolve(root);
+  const abs = path.resolve(rootAbs, raw);
+  if (abs === rootAbs || !abs.startsWith(rootAbs + path.sep)) return null;
+  let realRoot;
+  try {
+    realRoot = fs.realpathSync(rootAbs);
+  } catch {
+    return null;
+  }
+  let probe = abs;
+  while (!fs.existsSync(probe)) {
+    const parent = path.dirname(probe);
+    if (parent === probe) return null;
+    probe = parent;
+  }
+  let realProbe;
+  try {
+    realProbe = fs.realpathSync(probe);
+  } catch {
+    return null;
+  }
+  if (realProbe !== realRoot && !realProbe.startsWith(realRoot + path.sep)) return null;
+  return { abs, rel: path.relative(rootAbs, abs).split(path.sep).join("/") };
+}
+
 function readRel(rel) {
-  const abs = path.join(knowledgeDir(), rel);
-  const raw = fs.readFileSync(abs, "utf8");
+  const resolved = resolveInside(knowledgeDir(), rel);
+  if (!resolved) throw new Error("invalid concept path");
+  const raw = fs.readFileSync(resolved.abs, "utf8");
   const page = splitFrontmatter(raw);
-  return { rel, abs, ...page };
+  return { rel, abs: resolved.abs, ...page };
 }
 
 export function listConcepts({ includeBody = true } = {}) {
@@ -306,13 +339,14 @@ export function listSharedConcepts({ includeBody = false, groups } = {}) {
 export function getSharedConcept(id, { groups } = {}) {
   const root = sharedDir();
   if (!root) return null;
-  const rel = relFromConceptId(id);
+  const resolved = resolveInside(root, relFromConceptId(id));
+  if (!resolved) return null;
   try {
-    const page = splitFrontmatter(fs.readFileSync(path.join(root, rel), "utf8"));
+    const page = splitFrontmatter(fs.readFileSync(resolved.abs, "utf8"));
     if (!isValidType(page.frontmatter) || page.frontmatter.visibility !== "team") return null;
     if (!audienceAllows(audienceOf(page.frontmatter), groups)) return null;
     return {
-      ...conceptMeta({ frontmatter: page.frontmatter, body: page.body, rel }),
+      ...conceptMeta({ frontmatter: page.frontmatter, body: page.body, rel: resolved.rel }),
       scope: "team",
       frontmatter: page.frontmatter,
       backlinks: [],
@@ -329,17 +363,16 @@ export function listAllConcepts(opts = {}) {
   return [...own, ...listSharedConcepts(opts).filter((c) => !seen.has(c.id))];
 }
 
-function insideShared(target) {
-  const root = path.resolve(sharedDir() || "") + path.sep;
-  return path.resolve(target).startsWith(root);
+function resolveSharedTarget(id) {
+  const root = sharedDir();
+  if (!root) throw new Error("sharing_disabled");
+  const resolved = resolveInside(root, relFromConceptId(id));
+  if (!resolved) throw new Error("invalid shared path");
+  return resolved;
 }
 
 export function publishConcept(id, { by = "unknown", groups } = {}) {
-  const root = sharedDir();
-  if (!root) throw new Error("sharing_disabled");
-  const rel = relFromConceptId(id);
-  const target = path.join(root, rel);
-  if (!insideShared(target)) throw new Error("invalid shared path");
+  const target = resolveSharedTarget(id).abs;
   const own = getConcept(id);
   if (!own || own.scope !== "own") throw new Error("concept does not exist");
   const audience = audienceOf(own.frontmatter);
@@ -365,10 +398,7 @@ export function publishConcept(id, { by = "unknown", groups } = {}) {
 }
 
 export function unpublishConcept(id) {
-  const root = sharedDir();
-  if (!root) throw new Error("sharing_disabled");
-  const target = path.join(root, relFromConceptId(id));
-  if (!insideShared(target)) throw new Error("invalid shared path");
+  const target = resolveSharedTarget(id).abs;
   if (!fs.existsSync(target)) return false;
   fs.rmSync(target);
   return true;
@@ -437,11 +467,12 @@ export function rebuildIndex() {
 
 export function writeConcept({ id, frontmatter, body, rel }) {
   const conceptRel = rel || relFromConceptId(id);
-  if (!conceptRel || conceptRel.startsWith("..")) throw new Error("invalid concept path");
+  const resolved = resolveInside(ensureDir(), conceptRel);
+  if (!resolved) throw new Error("invalid concept path");
   if (!isValidType(frontmatter)) throw new Error("concept requires a non-empty type");
   const errors = lintConcept({ rel: conceptRel, frontmatter }).filter((d) => d.severity === "error");
   if (errors.length) throw new Error(errors.map((d) => d.message).join("; "));
-  atomicWrite(path.join(ensureDir(), conceptRel), dumpPage({ frontmatter, body: body ?? "" }));
+  atomicWrite(resolved.abs, dumpPage({ frontmatter, body: body ?? "" }));
   rebuildIndex();
   const concept = getConcept(conceptIdFromRel(conceptRel));
   // An explicitly published page stays in sync: an edit must not leave the
@@ -482,8 +513,9 @@ function uniqueSlug(title) {
 }
 
 export function deleteConcept(id) {
-  const rel = relFromConceptId(id);
-  const abs = path.join(knowledgeDir(), rel);
+  const resolved = resolveInside(knowledgeDir(), relFromConceptId(id));
+  if (!resolved) return false;
+  const abs = resolved.abs;
   if (!fs.existsSync(abs)) return false;
   fs.rmSync(abs);
   rebuildIndex();
@@ -598,8 +630,11 @@ function rewriteLinkTargets(body, fromRel, oldId, newRel) {
 export function renameConcept(oldId, newId, { keepStub = false, by = "process:rename" } = {}) {
   const oldRel = relFromConceptId(oldId);
   const newRel = relFromConceptId(newId);
-  const oldAbs = path.join(ensureDir(), oldRel);
-  const newAbs = path.join(knowledgeDir(), newRel);
+  const oldPath = resolveInside(ensureDir(), oldRel);
+  const newPath = resolveInside(knowledgeDir(), newRel);
+  if (!oldPath || !newPath) throw new Error("invalid concept path");
+  const oldAbs = oldPath.abs;
+  const newAbs = newPath.abs;
   if (!fs.existsSync(oldAbs)) throw new Error("concept does not exist");
   if (fs.existsSync(newAbs)) throw new Error("rename target already exists");
   const moved = getConcept(oldId);
