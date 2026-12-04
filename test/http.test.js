@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import express from "express";
 import { createKnowledgeApp } from "../src/http/server.js";
+import { registerKnowledgeRoutes } from "../src/http/index.js";
 import { configureKnowledge } from "../src/core/knowledge-store.js";
 import { setPublicDir } from "../src/core/knowledge-publication.js";
 import { createNodeSqlitePort } from "../src/ports/index.js";
@@ -102,6 +104,80 @@ test("REST: author withdraws own projection; delete withdraws; stranger 403", as
     assert.equal((await fetch(`${base}/api/knowledge/public/pages/notes/mine`)).status, 200);
     assert.equal((await fetch(`${base}/api/knowledge/pages/notes/mine`, { method: "DELETE" })).status, 200);
     assert.equal((await fetch(`${base}/api/knowledge/public/pages/notes/mine`)).status, 404);
+  } finally {
+    await close();
+  }
+});
+
+// Identity comes from an upstream auth layer in production; inject it here so
+// the feed read route can be exercised with a real caller.
+async function bootWithIdentity() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "fdk-http-auth-"));
+  configureKnowledge({
+    knowledgeDir: path.join(root, "knowledge"),
+    sharedDir: null,
+    storagePort: createNodeSqlitePort(path.join(root, "index.db")),
+  });
+  setPublicDir(null);
+  const app = express();
+  app.use(express.json());
+  app.use((req, _res, next) => {
+    const email = req.headers["x-test-user"];
+    if (email) req.user = { email: String(email), groups: [] };
+    next();
+  });
+  registerKnowledgeRoutes({ app });
+  const server = app.listen(0);
+  await new Promise((resolve) => server.once("listening", resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  return { base, close: () => new Promise((resolve) => server.close(resolve)) };
+}
+
+// Feed reads must carry a feed identity and belong to the caller. A missing
+// feedId must never widen to the whole account; another user's feedId must be
+// refused. Old implementation returned full results / someone else's slice.
+test("REST: feed read requires feedId and owner; never falls back to full search", async () => {
+  const { base, close } = await bootWithIdentity();
+  const as = (email, extra = {}) => ({ headers: { "x-test-user": email, ...extra } });
+  try {
+    const created = await fetch(`${base}/api/knowledge/pages`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-test-user": "alice@example.com" },
+      body: JSON.stringify({ id: "notes/contract", type: "Note", title: "Contract", body: "contract clause" }),
+    });
+    assert.equal(created.status, 201);
+    assert.equal(
+      (await fetch(`${base}/api/knowledge/pages/notes/contract/verify`, { method: "POST", ...as("alice@example.com") })).status,
+      200,
+    );
+    const feedRes = await fetch(`${base}/api/knowledge/feeds`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-test-user": "alice@example.com" },
+      body: JSON.stringify({ id: "f1", label: "alice feed", slice: {} }),
+    });
+    assert.equal(feedRes.status, 201);
+
+    // 1. no feedId => reject; old implementation returned the account's full hits.
+    const noFeed = await fetch(`${base}/api/knowledge/feed/search?q=contract`, as("alice@example.com"));
+    assert.equal(noFeed.status, 400);
+    assert.equal((await noFeed.json()).results, undefined);
+
+    // 2. another user's feedId => reject; old implementation returned the slice.
+    const foreign = await fetch(`${base}/api/knowledge/feed/search?q=contract&feedId=f1`, as("bob@example.com"));
+    assert.equal(foreign.status, 403);
+
+    // 3. owner's feedId => works, still bounded by the slice.
+    const own = await fetch(`${base}/api/knowledge/feed/search?q=contract&feedId=f1`, as("alice@example.com"));
+    assert.equal(own.status, 200);
+    assert.ok((await own.json()).results.some((r) => r.id === "notes/contract"));
+
+    // 4. page read route enforces the same contract.
+    const pageNoFeed = await fetch(`${base}/api/knowledge/feed/pages/notes/contract`, as("alice@example.com"));
+    assert.equal(pageNoFeed.status, 400);
+    const pageForeign = await fetch(`${base}/api/knowledge/feed/pages/notes/contract?feedId=f1`, as("bob@example.com"));
+    assert.equal(pageForeign.status, 403);
+    const pageOwn = await fetch(`${base}/api/knowledge/feed/pages/notes/contract?feedId=f1`, as("alice@example.com"));
+    assert.equal(pageOwn.status, 200);
   } finally {
     await close();
   }

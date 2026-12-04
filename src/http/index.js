@@ -251,6 +251,22 @@ export function registerKnowledgeRoutes({ app, humanActor = defaultHumanActor, c
     return null;
   }
 
+  // Read routes require a caller-owned feed; never fall back to the full index.
+  function requireReadableFeedId(req, res) {
+    const raw = req.query?.feedId;
+    if (!raw) {
+      res.status(400).json({ error: "feedId is required" });
+      return null;
+    }
+    const feed = knowledge.getFeed(String(raw));
+    if (!feed) {
+      res.status(404).json({ error: "Feed not found" });
+      return null;
+    }
+    if (requireFeedOwner(req, res, feed)) return null;
+    return String(raw);
+  }
+
   app.post("/api/knowledge/feeds", (req, res) => {
     try {
       const { id, label, slice, expiresAt } = req.body || {};
@@ -353,11 +369,13 @@ export function registerKnowledgeRoutes({ app, humanActor = defaultHumanActor, c
     try {
       const q = String(req.query?.q ?? "").trim();
       if (!q) return res.json({ query: q, hits: [] });
-      const { feedId, limit } = req.query || {};
+      const { limit } = req.query || {};
+      const feedId = requireReadableFeedId(req, res);
+      if (!feedId) return;
       const result = knowledge.searchConceptsWithFeed(q, {
         limit: Math.max(1, Math.min(20, Number(limit) || 10)),
         groups: callerGroups(req),
-        feedId: feedId ? String(feedId) : undefined,
+        feedId,
       });
       res.json({ query: q, ...result });
     } catch (err) {
@@ -375,8 +393,9 @@ export function registerKnowledgeRoutes({ app, humanActor = defaultHumanActor, c
 
   app.get("/api/knowledge/feed/pages/:id(*)", (req, res) => {
     try {
-      const { feedId } = req.query || {};
-      const result = knowledge.getConceptWithFeed(req.params.id, { feedId: feedId ? String(feedId) : undefined });
+      const feedId = requireReadableFeedId(req, res);
+      if (!feedId) return;
+      const result = knowledge.getConceptWithFeed(req.params.id, { feedId });
       if (!result?.concept) return res.status(404).json({ error: "Not found" });
       res.json({ page: conceptView(result.concept), feed: result.feed, replaced: result.replaced });
     } catch (err) {
