@@ -864,11 +864,23 @@ export function removeDocumentProjection(docId) {
   return deleteConcept(sourceConceptId(docId));
 }
 
+// A `sources/` page is a disposable projection only when document ingest
+// generated it. The space itself is user-writable (`space: "sources"`), so a
+// bare id prefix must never be enough to delete a page.
+function isDocumentProjection(frontmatter) {
+  if (!frontmatter) return false;
+  if (frontmatter.generated?.by === "process:document-ingest") return true;
+  const src = Array.isArray(frontmatter.sources) ? frontmatter.sources[0] : null;
+  return typeof src?.resource === "string" && src.resource.startsWith("doc:");
+}
+
 export function reconcileSourceProjections(documents = []) {
   const live = new Set(documents.map((d) => sourceConceptId(d.id)));
   for (const concept of listConcepts({ includeBody: false })) {
     if (!concept.id.startsWith("sources/")) continue;
-    if (!live.has(concept.id)) deleteConcept(concept.id);
+    if (live.has(concept.id)) continue;
+    if (!isDocumentProjection(concept.frontmatter)) continue;
+    deleteConcept(concept.id);
   }
 }
 

@@ -1,6 +1,6 @@
 {
   "name": "@finddatatechnology/fd-knowledge",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "知库 (fd-knowledge) — standalone knowledge base core, storage ports, REST and read-only MCP faces",
   "type": "module",
   "main": "src/index.js",
