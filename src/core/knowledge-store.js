@@ -475,6 +475,59 @@ function atomicWrite(abs, text) {
   fs.renameSync(tmp, abs);
 }
 
+// Read-modify-write spans several processes sharing one bundle (HTTP, MCP,
+// CLI). atomicWrite only makes one write atomic, so without a bundle-wide lock
+// two callers both read v1 and the later whole-page write drops the earlier
+// field. The lock is a dotfile (walk skips it); a dead holder is reaped by age.
+const LOCK_STALE_MS = 10_000;
+let lockDepth = 0;
+let sleepBuf = null;
+
+function sleepSync(ms) {
+  sleepBuf ||= new Int32Array(new SharedArrayBuffer(4));
+  Atomics.wait(sleepBuf, 0, 0, ms);
+}
+
+export function withBundleLock(fn) {
+  if (lockDepth > 0) {
+    lockDepth += 1;
+    try {
+      return fn();
+    } finally {
+      lockDepth -= 1;
+    }
+  }
+  const lockPath = path.join(ensureDir(), ".knowledge.lock");
+  const started = Date.now();
+  let fd = null;
+  while (fd === null) {
+    try {
+      fd = fs.openSync(lockPath, "wx");
+    } catch (err) {
+      if (err.code !== "EEXIST") throw err;
+      try {
+        if (Date.now() - fs.statSync(lockPath).mtimeMs > LOCK_STALE_MS) {
+          fs.rmSync(lockPath, { force: true });
+          continue;
+        }
+      } catch {
+        continue;
+      }
+      if (Date.now() - started > LOCK_STALE_MS) throw new Error("knowledge_bundle_locked");
+      sleepSync(5);
+    }
+  }
+  try {
+    fs.writeSync(fd, String(process.pid));
+    lockDepth = 1;
+    return fn();
+  } finally {
+    lockDepth = 0;
+    try { fs.closeSync(fd); } catch {}
+    try { fs.rmSync(lockPath, { force: true }); } catch {}
+  }
+}
+
 // Rebuild the derived index from the bundle. Full replace keeps it idempotent.
 export function rebuildIndex() {
   ensureDir();
@@ -507,7 +560,11 @@ export function rebuildIndex() {
   return { pages: pages.length, links: links.length };
 }
 
-export function writeConcept({ id, frontmatter, body, rel }) {
+export function writeConcept(options) {
+  return withBundleLock(() => writeConceptUnlocked(options));
+}
+
+function writeConceptUnlocked({ id, frontmatter, body, rel }) {
   const conceptRel = rel || relFromConceptId(id);
   const resolved = resolveInside(ensureDir(), conceptRel);
   if (!resolved) throw new Error("invalid concept path");
@@ -555,6 +612,10 @@ function uniqueSlug(title) {
 }
 
 export function deleteConcept(id) {
+  return withBundleLock(() => deleteConceptUnlocked(id));
+}
+
+function deleteConceptUnlocked(id) {
   const resolved = resolveInside(knowledgeDir(), relFromConceptId(id));
   if (!resolved) return false;
   const abs = resolved.abs;
@@ -568,6 +629,10 @@ export function deleteConcept(id) {
 }
 
 export function updateConceptFrontmatter(id, patch) {
+  return withBundleLock(() => updateConceptFrontmatterUnlocked(id, patch));
+}
+
+function updateConceptFrontmatterUnlocked(id, patch) {
   const concept = getConcept(id);
   if (!concept) throw new Error("concept does not exist");
   const frontmatter = { ...concept.frontmatter, ...patch };
@@ -575,6 +640,10 @@ export function updateConceptFrontmatter(id, patch) {
 }
 
 export function verifyConcept(id, humanId) {
+  return withBundleLock(() => verifyConceptUnlocked(id, humanId));
+}
+
+function verifyConceptUnlocked(id, humanId) {
   const who = String(humanId || "").trim();
   if (!who.startsWith("human:")) throw new Error("verification requires a human:<id> actor");
   const concept = getConcept(id);
@@ -638,7 +707,11 @@ export function bulkConcepts({ ids = [], action, status, supersededBy, tags, by 
   return { action, total: list.length, succeeded, failed: list.length - succeeded, results };
 }
 
-export function addLink(fromId, toId, { remove = false } = {}) {
+export function addLink(fromId, toId, options = {}) {
+  return withBundleLock(() => addLinkUnlocked(fromId, toId, options));
+}
+
+function addLinkUnlocked(fromId, toId, { remove = false } = {}) {
   const concept = getConcept(fromId);
   if (!concept) throw new Error("concept does not exist");
   const target = `/${relFromConceptId(toId)}`;
@@ -693,7 +766,11 @@ function rewriteFrontmatterRefs(frontmatter, oldId, newId) {
   return next;
 }
 
-export function renameConcept(oldId, newId, { keepStub = false, by = "process:rename" } = {}) {
+export function renameConcept(oldId, newId, options = {}) {
+  return withBundleLock(() => renameConceptUnlocked(oldId, newId, options));
+}
+
+function renameConceptUnlocked(oldId, newId, { keepStub = false, by = "process:rename" } = {}) {
   const oldRel = relFromConceptId(oldId);
   const newRel = relFromConceptId(newId);
   const oldPath = resolveInside(ensureDir(), oldRel);
