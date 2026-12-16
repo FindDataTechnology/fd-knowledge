@@ -74,14 +74,17 @@ export function registerKnowledgeRoutes({ app, humanActor = defaultHumanActor, c
   // Human search reads the same concept hits the library MCP hands to agents.
   // searchConcepts scopes shared pages by groups; own-bundle hits are filtered
   // through getConcept again so an out-of-audience page is absent, not merely
-  // hidden in the UI. Trust/stale/superseded stay as hints on the hit.
+  // hidden in the UI. Trust/stale/superseded stay as hints on the hit. Stale
+  // pages are excluded by default; `includeStale=true` returns them marked
+  // (`stale: true`) for the reviewer who wants to see what is overdue.
   app.get("/api/knowledge/search", (req, res) => {
     const q = String(req.query?.q ?? "").trim();
     if (!q) return res.json({ query: q, hits: [] });
     const groups = callerGroups(req);
     const limit = Math.max(1, Math.min(20, Number(req.query?.limit) || 10));
+    const includeStale = String(req.query?.includeStale ?? "") === "true";
     try {
-      const hits = knowledge.searchConcepts(q, { limit, groups })
+      const hits = knowledge.searchConcepts(q, { limit, groups, includeStale })
         .filter((hit) => knowledge.getConcept(hit.id, { groups }));
       res.json({ query: q, hits });
     } catch (err) {
@@ -94,6 +97,18 @@ export function registerKnowledgeRoutes({ app, humanActor = defaultHumanActor, c
 
   app.get("/api/knowledge/pages", (req, res) => {
     res.json({ pages: knowledge.listAllConcepts({ includeBody: false, groups: callerGroups(req) }) });
+  });
+
+  // Freshness review (openspec: knowledge-freshness-review 1.1). Stale pages,
+  // most overdue first, so a human reviewer can pick what to verify next.
+  app.get("/api/knowledge/stale", (req, res) => {
+    try {
+      const limit = Math.max(1, Math.min(200, Number(req.query?.limit) || 50));
+      const stale = knowledge.listStaleConcepts({ limit });
+      res.json({ stale });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
   });
 
   // Bulk authoring (openspec: knowledge-authoring-ops). Per-item report, HTTP
