@@ -2,6 +2,7 @@ tasks:
   - id: "1.1"
     kind: implement
     role: tide-implementer
+    harness: claude
     change: memory-knowledge-promotion
     files:
       - src/core/knowledge-store.js
