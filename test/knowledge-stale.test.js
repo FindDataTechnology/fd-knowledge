@@ -230,6 +230,21 @@ test("search judges staleness live when stale_after passes after the last write"
   assert.equal(hit.stale, true, "crossed page is marked stale from live frontmatter");
 });
 
+test("proposeReviewQueue judges staleness live when stale_after passes after the last write", async () => {
+  setup();
+  makeSearchConcept("notes/crossing", { body: "body" });
+  updateConceptFrontmatter("notes/crossing", {
+    stale_after: new Date(Date.now() + 500).toISOString(),
+  });
+  assert.equal(getStoragePort().getKnowledgePageRow("notes/crossing").stale, 0, "index column is frozen fresh");
+  await new Promise((r) => setTimeout(r, 900));
+
+  const queue = proposeReviewQueue({});
+  const p = queue.find((row) => row.conceptId === "notes/crossing");
+  assert.ok(p, "crossed page enters the review queue");
+  assert.match(p.reason, /stale 0 days/);
+});
+
 test("GET /api/knowledge/stale names a page that crossed stale_after after its last write", async () => {
   setup();
   makeSearchConcept("notes/crossing", { body: "body" });
