@@ -12,6 +12,8 @@ import {
   listStaleConcepts,
   searchConcepts,
   proposeReviewQueue,
+  declareCitations,
+  getStoragePort,
 } from "../src/core/knowledge-store.js";
 import { setPublicDir } from "../src/core/knowledge-publication.js";
 import { createNodeSqlitePort } from "../src/ports/index.js";
@@ -201,4 +203,84 @@ test("proposeReviewQueue names stale pages and drops them after verify", () => {
     false,
     "a re-verification clears the stale reason",
   );
+});
+
+// ── 2.1 review block: staleness must be judged live, not from the index column
+//
+// The index `stale` column freezes at write time. A page whose `stale_after`
+// passes afterwards stays 0 in the index — every read surface must still call
+// it stale. These tests use the real clock and real elapsed time; an injected
+// `now` would mask exactly this bug.
+
+test("search judges staleness live when stale_after passes after the last write", async () => {
+  setup();
+  makeSearchConcept("notes/crossing", { body: "crossing needle" });
+  // Written as fresh, then crosses ~0.5s later with no further write.
+  updateConceptFrontmatter("notes/crossing", {
+    stale_after: new Date(Date.now() + 500).toISOString(),
+  });
+  assert.equal(getStoragePort().getKnowledgePageRow("notes/crossing").stale, 0, "index column is frozen fresh");
+  await new Promise((r) => setTimeout(r, 900));
+
+  const dflt = searchConcepts("needle");
+  assert.equal(dflt.some((h) => h.id === "notes/crossing"), false, "crossed page hidden by default");
+  const all = searchConcepts("needle", { includeStale: true });
+  const hit = all.find((h) => h.id === "notes/crossing");
+  assert.ok(hit, "includeStale returns the crossed page");
+  assert.equal(hit.stale, true, "crossed page is marked stale from live frontmatter");
+});
+
+test("GET /api/knowledge/stale names a page that crossed stale_after after its last write", async () => {
+  setup();
+  makeSearchConcept("notes/crossing", { body: "body" });
+  updateConceptFrontmatter("notes/crossing", {
+    stale_after: new Date(Date.now() + 500).toISOString(),
+  });
+  await new Promise((r) => setTimeout(r, 900));
+
+  const app = createKnowledgeApp();
+  const server = app.listen(0);
+  await new Promise((resolve) => server.once("listening", resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const body = await (await fetch(`${base}/api/knowledge/stale`)).json();
+    assert.deepEqual(body.stale.map((r) => r.id), ["notes/crossing"]);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("default search does not let a stale cluster starve fresh matches out of the window", () => {
+  setup();
+  const now = Date.now();
+  for (let i = 0; i < 20; i++) {
+    makeSearchConcept(`notes/stale-${i}`, {
+      staleAfter: new Date(now - DAY_MS).toISOString(),
+      body: "needle ".repeat(30),
+    });
+  }
+  for (let i = 0; i < 5; i++) {
+    makeSearchConcept(`notes/fresh-${i}`, { body: `needle fresh ${i}` });
+  }
+  const dflt = searchConcepts("needle", { limit: 10 });
+  const fresh = dflt.filter((h) => h.id.startsWith("notes/fresh-"));
+  assert.equal(dflt.some((h) => h.id.startsWith("notes/stale-")), false, "stale pages stay hidden");
+  assert.equal(fresh.length, 5, "all fresh matches survive a stale-heavy FTS window");
+});
+
+test("proposeReviewQueue does not slice the stale page away behind a long citation list", () => {
+  setup();
+  for (let i = 0; i < 60; i++) {
+    makeSearchConcept(`notes/cited-${i}`, { body: "x" });
+    declareCitations([`notes/cited-${i}`], { ref: `r${i}` });
+  }
+  makeSearchConcept("notes/rot", {
+    body: "x",
+    staleAfter: new Date(Date.now() - 3 * DAY_MS).toISOString(),
+  });
+  const queue = proposeReviewQueue({});
+  assert.equal(queue.length, 50, "limit still honored");
+  const rot = queue.find((p) => p.conceptId === "notes/rot");
+  assert.ok(rot, "stale page is in the first page of the queue");
+  assert.match(rot.reason, /stale 3 days/);
 });

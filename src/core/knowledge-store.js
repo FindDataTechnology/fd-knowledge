@@ -885,6 +885,14 @@ function lexicalConceptHits(query, { limit = 10 } = {}) {
 function decorate(hit, { expansion = false } = {}) {
   const row = getStoragePort().getKnowledgePageRow(hit.id);
   if (!row) return null;
+  // Live, not the index column: `stale_after` can pass between writes, and the
+  // column keeps the value it was built with.
+  let stale = Boolean(row.stale);
+  try {
+    stale = isStale(readRel(row.rel).frontmatter);
+  } catch {
+    // unreadable page: fall back to the index value
+  }
   const base = {
     kind: "concept",
     id: row.id,
@@ -893,7 +901,7 @@ function decorate(hit, { expansion = false } = {}) {
     type: row.type || "",
     status: row.status,
     trust: row.trust,
-    stale: Boolean(row.stale),
+    stale,
     supersededBy: row.superseded_by || null,
     snippet: hit.snippet,
     via: hit.via,
@@ -940,7 +948,11 @@ function resolveReplacement(id) {
 
 export function searchConcepts(query, { limit = 10, includeDeprecated = false, includeStale = false, groups } = {}) {
   assertIndexReady();
-  const base = lexicalConceptHits(query, { limit: Math.max(limit * 2, 10) });
+  // Excluded stale hits still occupy the lexical window, so overscan to keep a
+  // stale cluster from starving fresh matches off the page.
+  // shortcut: fixed overscan, widen to a paging loop if bundles exceed ~100 matches per term.
+  const window = includeStale ? Math.max(limit * 2, 10) : Math.max(limit * 10, 100);
+  const base = lexicalConceptHits(query, { limit: window });
   const seen = new Set();
   const hits = [];
   for (const raw of base) {
@@ -1192,11 +1204,18 @@ export function proposeReviewQueue({ since, limit = 50 } = {}) {
     if (inCooldown(concept.id)) continue;
     proposalFor(concept).reasons.push(`stale ${Math.floor((now - staleAt) / DAY_MS)} days`);
   }
-  const proposals = [...byId.values()].map(({ reasons, ...p }) => ({ ...p, reason: reasons.join("; ") }));
-  // Sort: superseded first, then by citeCount desc, then hitCount desc
+  const proposals = [...byId.values()].map(({ reasons, ...p }) => ({
+    ...p,
+    reason: reasons.join("; "),
+    stale: reasons.some((r) => r.startsWith("stale ")),
+  }));
+  // Sort: freshness rot first — it is the one reason a page must not be served
+  // as current — then superseded, citeCount desc, hitCount desc. Sorting stale
+  // last would let a long citation list slice it away at the limit.
   return proposals
-    .sort((a, b) => (b.supersededBy ? 1 : 0) - (a.supersededBy ? 1 : 0) || b.citeCount - a.citeCount || b.hitCount - a.hitCount)
-    .slice(0, limit);
+    .sort((a, b) => Number(b.stale) - Number(a.stale) || (b.supersededBy ? 1 : 0) - (a.supersededBy ? 1 : 0) || b.citeCount - a.citeCount || b.hitCount - a.hitCount)
+    .slice(0, limit)
+    .map(({ stale, ...p }) => p);
 }
 
 export function acceptReviewProposal(conceptId, humanId) {
