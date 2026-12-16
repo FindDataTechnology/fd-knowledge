@@ -13,6 +13,7 @@ import { runDigest, digestStatus } from "../core/knowledge-digest.js";
 import { runAndRecord, latestAttestation, listComputations } from "../core/knowledge-attest.js";
 import { knowledgeMetrics } from "../core/knowledge-metrics.js";
 import { HOUSE_TYPES } from "../core/knowledge-okf.js";
+import { registerArtifactRoutes } from "./artifact-routes.js";
 
 function defaultHumanActor(req) {
   const email = req.user?.email || req.ssoUser?.email || null;
@@ -624,4 +625,5 @@ export function registerKnowledgeRoutes({ app, humanActor = defaultHumanActor, c
       res.status(500).json({ error: err.message });
     }
   });
+  registerArtifactRoutes({ app, humanActor, callerGroups });
 }

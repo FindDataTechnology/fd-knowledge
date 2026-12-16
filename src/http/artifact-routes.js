@@ -1,0 +1,118 @@
+// ── Artifact routes (内容产物附件：存、取、挂页) ─────────────────────────────
+//
+// 三面：
+//   POST /api/knowledge/artifacts           上传（体=字节，?name= 文件名）→ 引用
+//   GET  /api/knowledge/artifacts/:sha256   按引用拉取（重算校验和；ACL 继承页面）
+//   POST /api/knowledge/pages/:id/artifacts 把引用挂到页面 frontmatter.artifacts
+//
+// 可见性：一个 sha 只有在「调用者能读的某个页面引用了它」时才可下载——
+// GET 时遍历可见页面（own+team，组门与 getConcept 同一把尺），匿名面只认
+// open 页面的引用。存储位于 knowledgeDir() 的兄弟目录 artifacts/，与
+// knowledge.db 同层级（同一 data root）。
+
+import express from "express";
+import path from "node:path";
+import * as knowledge from "../core/knowledge-store.js";
+import { storeArtifact, readArtifact, artifactRefsOf, artifactMaxBytes } from "../core/knowledge-artifacts.js";
+
+function artifactsDataDir() {
+  return path.dirname(knowledge.knowledgeDir());
+}
+
+// 可见页面的附件索引：id → refs。own 面 + shared 面都用 core 的 ACL 读口。
+function visibleArtifactRefs({ groups }) {
+  const out = new Map();
+  for (const page of knowledge.listConcepts({ groups })) {
+    const full = knowledge.getConcept(page.id, { groups });
+    for (const ref of artifactRefsOf(full?.frontmatter)) {
+      if (!out.has(ref.sha256)) out.set(ref.sha256, ref);
+    }
+  }
+  for (const page of knowledge.listSharedConcepts({ groups, includeBody: false })) {
+    for (const ref of artifactRefsOf(page.frontmatter)) {
+      if (!out.has(ref.sha256)) out.set(ref.sha256, ref);
+    }
+  }
+  return out;
+}
+
+function anonymousArtifactRefs() {
+  const out = new Map();
+  for (const page of knowledge.listPublicProjections()) {
+    for (const ref of artifactRefsOf(page)) {
+      if (!out.has(ref.sha256)) out.set(ref.sha256, ref);
+    }
+  }
+  return out;
+}
+
+export function registerArtifactRoutes({ app, humanActor, callerGroups }) {
+  app.post(
+    "/api/knowledge/artifacts",
+    // type() must return true for ANY content-type (including absent): bytes are opaque here.
+    express.raw({ type: () => true, limit: artifactMaxBytes() }),
+    (req, res) => {
+      try {
+        const name = typeof req.query?.name === "string" ? req.query.name : "";
+        if (!name) return res.status(400).json({ error: "?name=<filename> required" });
+        const bytes = Buffer.isBuffer(req.body) ? req.body : null;
+        const result = storeArtifact({ dataDir: artifactsDataDir(), name, bytes });
+        if (!result.ok) return res.status(result.code === "artifact_too_large" ? 413 : 400).json(result);
+        res.status(201).json({ artifact: result.ref });
+      } catch (err) {
+        res.status(500).json({ error: err.message });
+      }
+    },
+  );
+
+  // 匿名面：只列/取 open 页面引用的产物（网关匿名前缀同 /public/*）。
+  app.get("/api/knowledge/public/artifacts/:sha256", (req, res) => {
+    const refs = anonymousArtifactRefs();
+    const ref = refs.get(req.params.sha256);
+    if (!ref) return res.status(404).json({ error: "Not found" });
+    const result = readArtifact({ dataDir: artifactsDataDir(), sha256: req.params.sha256 });
+    if (!result.ok) return res.status(result.code === "artifact_corrupt" ? 409 : 404).json(result);
+    res.setHeader("Content-Type", ref.mime);
+    res.setHeader("Cache-Control", "public, max-age=60");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Content-Disposition", `inline; filename*=UTF-8''${encodeURIComponent(ref.name)}`);
+    res.send(result.bytes);
+  });
+
+  app.get("/api/knowledge/artifacts/:sha256", (req, res) => {
+    const refs = visibleArtifactRefs({ groups: callerGroups(req) });
+    const ref = refs.get(req.params.sha256);
+    if (!ref) return res.status(404).json({ error: "Not found" });
+    const result = readArtifact({ dataDir: artifactsDataDir(), sha256: req.params.sha256 });
+    if (!result.ok) return res.status(result.code === "artifact_corrupt" ? 409 : 404).json(result);
+    res.setHeader("Content-Type", ref.mime);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Content-Disposition", `inline; filename*=UTF-8''${encodeURIComponent(ref.name)}`);
+    res.send(result.bytes);
+  });
+
+  app.get("/api/knowledge/pages/:id(*)/artifacts", (req, res) => {
+    const page = knowledge.getConcept(req.params.id, { groups: callerGroups(req) });
+    if (!page) return res.status(404).json({ error: "Not found" });
+    res.json({ artifacts: artifactRefsOf(page.frontmatter) });
+  });
+
+  app.post("/api/knowledge/pages/:id(*)/artifacts", (req, res) => {
+    try {
+      const actor = humanActor(req);
+      if (!actor) return res.status(401).json({ error: "identity required" });
+      const page = knowledge.getConcept(req.params.id, { groups: callerGroups(req) });
+      if (!page || page.scope !== "own") return res.status(404).json({ error: "Not found" });
+      const incoming = artifactRefsOf({ artifacts: req.body?.artifacts });
+      if (!incoming.length) return res.status(400).json({ error: "artifacts[] with sha256 required" });
+      const existing = artifactRefsOf(page.frontmatter);
+      const bySha = new Map(existing.map((a) => [a.sha256, a]));
+      for (const a of incoming) bySha.set(a.sha256, a);
+      const frontmatter = { ...page.frontmatter, artifacts: [...bySha.values()] };
+      const updated = knowledge.writeConcept({ id: page.id, frontmatter, body: page.body });
+      res.json({ page: { id: updated.id, artifacts: artifactRefsOf(updated.frontmatter) } });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+}

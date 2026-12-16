@@ -32,7 +32,19 @@ export function publicationEnabled() {
 
 // Reader-facing fields only. Provenance/ACL internals (sources, generated,
 // verified, audience, visibility, rel paths) MUST NOT reach an anonymous reader.
+// `artifacts` is projected as a bare reference list (sha256/name/mime/bytes):
+// the anonymous artifact route admits exactly the shas listed here.
 export function publicProjection(concept) {
+  const artifacts = Array.isArray(concept.frontmatter?.artifacts) || Array.isArray(concept.artifacts)
+    ? (concept.frontmatter?.artifacts ?? concept.artifacts)
+        .filter((a) => a && typeof a.sha256 === "string" && /^[0-9a-f]{64}$/.test(a.sha256))
+        .map((a) => ({
+          sha256: a.sha256,
+          name: typeof a.name === "string" && a.name ? a.name : a.sha256.slice(0, 12),
+          mime: typeof a.mime === "string" && a.mime ? a.mime : "application/octet-stream",
+          bytes: Number.isFinite(a.bytes) ? a.bytes : null,
+        }))
+    : [];
   return {
     id: concept.id,
     type: concept.type || "",
@@ -40,6 +52,7 @@ export function publicProjection(concept) {
     description: concept.description || "",
     status: concept.status || "stable",
     body: concept.body ?? "",
+    artifacts,
   };
 }
 
