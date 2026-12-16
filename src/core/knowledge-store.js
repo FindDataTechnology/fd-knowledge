@@ -611,6 +611,92 @@ function uniqueSlug(title) {
   return id;
 }
 
+// ── Memory knowledge promotion (openspec: memory-knowledge-promotion 1.1) ───
+//
+// Yongyi memories nominated by a human/CLI are promoted into the knowledge
+// bundle as drafts carrying their full provenance (`sources`) and the origin
+// pointer (`promoted_from`). The bundle is the idempotency ledger: one page per
+// promoted_from, checked under the bundle lock so concurrent submissions cannot
+// create two candidates. A promoted draft is hidden from search until a human
+// verifies it (review accept), then it becomes visible. Ordinary drafts keep
+// the legacy search behavior pinned by existing tests.
+
+export function normalizePromoteInput(input = {}) {
+  const title = typeof input.title === "string" ? input.title : "";
+  if (!title.trim()) throw new Error("title is required");
+  const promotedFrom = input.promoted_from;
+  if (typeof promotedFrom !== "string" || !promotedFrom.trim()) {
+    throw new Error("promoted_from is required");
+  }
+  const sources = input.sources === undefined ? [] : input.sources;
+  if (!Array.isArray(sources)) throw new Error("sources must be an array");
+  const type = typeof input.type === "string" && input.type.trim() ? input.type.trim() : "Note";
+  const body = input.body === undefined || input.body === null ? "" : String(input.body);
+  const description = typeof input.description === "string" ? input.description : undefined;
+  return { title, body, sources, promoted_from: promotedFrom, type, description };
+}
+
+// A promoted candidate is gated on human review (verify). Non-promoted pages
+// are untouched so the existing draft-search contract stays intact.
+export function isSearchVisible(concept) {
+  if (!concept) return false;
+  const promotedFrom = concept.frontmatter?.promoted_from;
+  if (typeof promotedFrom === "string" && promotedFrom.trim()) {
+    return concept.trust === "human-reviewed";
+  }
+  return true;
+}
+
+function uniquePromotedId(title) {
+  const base = uniqueSlug(title || "promoted");
+  let id = `promotions/${base}`;
+  let n = 2;
+  while (fs.existsSync(path.join(knowledgeDir(), relFromConceptId(id)))) {
+    id = `promotions/${base}-${n++}`;
+  }
+  return id;
+}
+
+export function promoteConcept(options = {}) {
+  const input = normalizePromoteInput(options);
+  const by = typeof options.by === "string" && options.by.trim() ? options.by : "process:promote";
+  return withBundleLock(() => {
+    const existing = listConcepts({ includeBody: false }).find(
+      (c) => c.frontmatter?.promoted_from === input.promoted_from,
+    );
+    if (existing) {
+      return { page: getConcept(existing.id), duplicate: true };
+    }
+    const id = uniquePromotedId(input.title);
+    const frontmatter = newConceptFrontmatter({
+      type: input.type,
+      title: input.title,
+      description: input.description,
+      by,
+      status: "draft",
+    });
+    frontmatter.sources = input.sources;
+    frontmatter.promoted_from = input.promoted_from;
+    const page = writeConceptUnlocked({ id, frontmatter, body: input.body });
+    // Reuse the existing review queue: a citation row is what puts a concept
+    // into proposeReviewQueue. The candidate is unverified, so the queue shows
+    // it with the `unverified` reason until a human accepts (verify).
+    try {
+      getStoragePort().recordKnowledgeCitations([
+        {
+          concept_id: id,
+          at: new Date().toISOString(),
+          via: "cite",
+          ref: input.promoted_from,
+        },
+      ]);
+    } catch {
+      // The page is written; a ledger write failure must not undo the promotion.
+    }
+    return { page, duplicate: false };
+  });
+}
+
 export function deleteConcept(id) {
   return withBundleLock(() => deleteConceptUnlocked(id));
 }
@@ -922,6 +1008,7 @@ export function searchConcepts(query, { limit = 10, includeDeprecated = false, g
     seen.add(raw.id);
     const hit = decorate(raw);
     if (!hit) continue;
+    if (!isSearchVisible(getConcept(hit.id))) continue;
     if (hit.status === "deprecated") {
       if (hit.supersededBy) {
         const replacement = resolveReplacement(hit.supersededBy);
@@ -957,7 +1044,7 @@ export function searchConcepts(query, { limit = 10, includeDeprecated = false, g
   const expansions = [];
   for (const hit of hits.slice(0, 3)) {
     const concept = getConcept(hit.id);
-    if (!concept) continue;
+    if (!concept || !isSearchVisible(concept)) continue;
     const targets = new Set([
       ...extractLinks(concept.body)
         .map((l) => resolveLink(relFromConceptId(hit.id), l.target))
@@ -968,6 +1055,7 @@ export function searchConcepts(query, { limit = 10, includeDeprecated = false, g
     ]);
     for (const id of targets) {
       if (expansions.length >= EXPAND_LIMIT) break;
+      if (!isSearchVisible(getConcept(id))) continue;
       seen.add(id);
       const raw = { id, title: "", snippet: "", via: "link" };
       const hit = decorate(raw, { expansion: true });
@@ -984,6 +1072,7 @@ export function searchConcepts(query, { limit = 10, includeDeprecated = false, g
 
   const sharedHits = listSharedConcepts({ includeBody: true, groups })
     .filter((c) => !seen.has(c.id))
+    .filter((c) => isSearchVisible(c))
     .filter((c) => {
       const hay = `${c.title}\n${c.description}\n${c.body || ""}`.toLowerCase();
       return q && hay.includes(q);
