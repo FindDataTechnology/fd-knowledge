@@ -85,11 +85,33 @@ test("listStaleConcepts honors limit after sorting", () => {
   assert.equal(rows[0].id, "notes/overdue-10");
 });
 
+test("listStaleConcepts includes a page exactly at stale_after with overdue_days 0, ties ordered by id", () => {
+  setup();
+  const now = Date.now() - 60 * 60 * 1000;
+  const sameExpiry = new Date(now).toISOString();
+  // now === stale_after: the boundary belongs to the stale side (isStale uses >=).
+  makeConcept("notes/at-boundary", { staleAfter: sameExpiry });
+  // Two pages equally overdue: deterministic id-ascending order.
+  const tied = new Date(now - 2 * DAY_MS).toISOString();
+  makeConcept("notes/tie-b", { staleAfter: tied });
+  makeConcept("notes/tie-a", { staleAfter: tied });
+
+  const rows = listStaleConcepts({ now });
+  const boundary = rows.find((r) => r.id === "notes/at-boundary");
+  assert.ok(boundary, "a page exactly at stale_after is stale");
+  assert.equal(boundary.overdue_days, 0);
+  assert.deepEqual(
+    rows.filter((r) => r.id.startsWith("notes/tie-")).map((r) => r.id),
+    ["notes/tie-a", "notes/tie-b"],
+  );
+});
+
 test("GET /api/knowledge/stale returns the stale list (limit honored, fresh excluded)", async () => {
   setup();
   const now = Date.now();
+  const tenDaysAgo = new Date(now - 10 * DAY_MS - 60 * 60 * 1000).toISOString();
   makeConcept("notes/overdue-3", { staleAfter: new Date(now - 3 * DAY_MS - 60 * 60 * 1000).toISOString() });
-  makeConcept("notes/overdue-10", { staleAfter: new Date(now - 10 * DAY_MS - 60 * 60 * 1000).toISOString() });
+  makeConcept("notes/overdue-10", { staleAfter: tenDaysAgo, verified: true });
   makeConcept("notes/fresh", { staleAfter: new Date(now + 5 * DAY_MS).toISOString() });
 
   const app = createKnowledgeApp();
@@ -103,6 +125,13 @@ test("GET /api/knowledge/stale returns the stale list (limit honored, fresh excl
 
     const limited = await (await fetch(`${base}/api/knowledge/stale?limit=1`)).json();
     assert.deepEqual(limited.stale.map((r) => r.id), ["notes/overdue-10"]);
+
+    // The HTTP row keeps the card's contract fields, not just id and days.
+    const [first, second] = all.stale;
+    assert.equal(first.overdue_days, 10);
+    assert.equal(first.stale_after, tenDaysAgo);
+    assert.equal(typeof first.verifiedAt, "string", "a verified page carries verifiedAt");
+    assert.equal(second.verifiedAt, null, "an unverified page carries null");
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
