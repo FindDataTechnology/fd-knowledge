@@ -407,6 +407,24 @@ export function registerKnowledgeRoutes({ app, humanActor = defaultHumanActor, c
     }
   });
 
+  // Memory knowledge promotion (openspec: memory-knowledge-promotion 1.1).
+  // Yongyi nominates a memory page; the store writes a draft with provenance
+  // and enqueues it in the existing review queue. Same promoted_from is
+  // idempotent: the existing candidate id comes back with duplicate: true.
+  app.post("/api/knowledge/promote", (req, res) => {
+    try {
+      const by = humanActor(req) || "process:promote";
+      const result = knowledge.promoteConcept({ ...(req.body || {}), by });
+      res.status(result.duplicate ? 200 : 201).json({
+        id: result.page.id,
+        duplicate: result.duplicate,
+        page: conceptView(result.page),
+      });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
   app.post("/api/knowledge/pages", (req, res) => {
     try {
       const actor = humanActor(req) || "human:local";
