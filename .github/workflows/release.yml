@@ -31,7 +31,10 @@ jobs:
         run: npm test
 
       - name: Publish to npm
-        run: npm publish ./dist
+        # fd-knowledge is plain JS with no build output to publish from —
+        # publishing ./dist looked for a package.json that never exists
+        # (measured 2026-12-16: v0.1.4 release failed with ENOENT dist/package.json).
+        run: npm publish --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
