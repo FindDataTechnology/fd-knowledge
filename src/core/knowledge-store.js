@@ -28,6 +28,7 @@ import {
   trustTier,
   statusOf,
   isStale,
+  staleAfter,
   supersededBy,
   newConceptFrontmatter,
   HOUSE_TYPES,
@@ -657,6 +658,31 @@ function verifyConceptUnlocked(id, humanId) {
   return writeConcept({ id, frontmatter: { ...concept.frontmatter, verified }, body: concept.body });
 }
 
+// ── Freshness review (openspec: knowledge-freshness-review 1.1) ─────────────
+//
+// Stale pages are those whose frontmatter `stale_after` has passed. Naming
+// them (most overdue first) lets a human reviewer verify each page instead of
+// letting rot happen silently. Overdue days are whole days past `stale_after`.
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function listStaleConcepts({ limit = 50, now = Date.now() } = {}) {
+  const rows = [];
+  for (const concept of listConcepts({ includeBody: false })) {
+    const staleAt = staleAfter(concept.frontmatter);
+    if (staleAt == null || now < staleAt) continue;
+    rows.push({
+      ...concept,
+      overdue_days: Math.floor((now - staleAt) / DAY_MS),
+      verifiedAt: concept.verifiedAt ?? null,
+      stale_after: concept.frontmatter?.stale_after ?? null,
+    });
+  }
+  rows.sort((a, b) => b.overdue_days - a.overdue_days || a.id.localeCompare(b.id));
+  const requested = Number(limit);
+  const max = Number.isFinite(requested) && requested > 0 ? Math.floor(requested) : 50;
+  return rows.slice(0, max);
+}
+
 // ── Bulk authoring operations (openspec: knowledge-authoring-ops) ────────────
 //
 // Each item is attempted independently: one bad id cannot roll back or abort
@@ -912,7 +938,7 @@ function resolveReplacement(id) {
   return null;
 }
 
-export function searchConcepts(query, { limit = 10, includeDeprecated = false, groups } = {}) {
+export function searchConcepts(query, { limit = 10, includeDeprecated = false, includeStale = false, groups } = {}) {
   assertIndexReady();
   const base = lexicalConceptHits(query, { limit: Math.max(limit * 2, 10) });
   const seen = new Set();
@@ -1006,6 +1032,10 @@ export function searchConcepts(query, { limit = 10, includeDeprecated = false, g
 
   const n = Math.max(1, Math.min(20, limit));
   const scored = [...hits, ...expansions, ...sharedHits]
+    // Stale pages are past `stale_after`: default results hide them so a caller
+    // never mistakes rot for current knowledge. `includeStale` returns them
+    // marked (`stale: true`) instead of hidden.
+    .filter((h) => includeStale || !h.stale)
     .map((h) => {
       const expPenalty = h.expansion ? (slots > 0 ? 0.2 * (h.overlap || 0) - 0.2 : -0.5) : 0;
       return { ...h, score: priorScore(h) + expPenalty - (h.scope === "team" ? 0.2 : 0) };
@@ -1114,32 +1144,55 @@ const REVIEW_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 export function proposeReviewQueue({ since, limit = 50 } = {}) {
   const agg = getStoragePort().aggregateKnowledgeCitations({ since });
   const now = Date.now();
-  const proposals = [];
+  const inCooldown = (conceptId) => {
+    const lastIgnore = getStoragePort().listKnowledgeCitations({ conceptId, via: "ignore" })[0];
+    return lastIgnore && (now - Date.parse(lastIgnore.at)) < REVIEW_COOLDOWN_MS;
+  };
+  const byId = new Map();
+  const proposalFor = (concept) => {
+    let p = byId.get(concept.id);
+    if (!p) {
+      p = {
+        conceptId: concept.id,
+        title: concept.title,
+        trust: concept.trust,
+        hitCount: 0,
+        citeCount: 0,
+        lastUsedAt: null,
+        supersededBy: concept.supersededBy,
+        reasons: [],
+      };
+      byId.set(concept.id, p);
+    }
+    return p;
+  };
   for (const row of agg) {
     const concept = getConcept(row.conceptId);
     if (!concept) continue;
     // Skip if already human-reviewed
     if (concept.trust === "human-reviewed") continue;
     // Check cooldown: last ignore event for this concept
-    const lastIgnore = getStoragePort().listKnowledgeCitations({ conceptId: row.conceptId, via: "ignore" })[0];
-    if (lastIgnore && (now - Date.parse(lastIgnore.at)) < REVIEW_COOLDOWN_MS) continue;
-    // Build reason
-    const reasons = [];
-    if (row.citeCount > 0) reasons.push(`cited ${row.citeCount}x`);
-    if (row.hitCount > 10) reasons.push(`searched ${row.hitCount}x`);
-    if (concept.trust === "unverified") reasons.push("unverified");
-    if (concept.supersededBy) reasons.push(`superseded by ${concept.supersededBy}`);
-    proposals.push({
-      conceptId: row.conceptId,
-      title: concept.title,
-      trust: concept.trust,
-      hitCount: row.hitCount,
-      citeCount: row.citeCount,
-      lastUsedAt: row.lastUsedAt,
-      supersededBy: concept.supersededBy,
-      reason: reasons.join("; "),
-    });
+    if (inCooldown(row.conceptId)) continue;
+    const p = proposalFor(concept);
+    p.hitCount = row.hitCount;
+    p.citeCount = row.citeCount;
+    p.lastUsedAt = row.lastUsedAt;
+    if (row.citeCount > 0) p.reasons.push(`cited ${row.citeCount}x`);
+    if (row.hitCount > 10) p.reasons.push(`searched ${row.hitCount}x`);
+    if (concept.trust === "unverified") p.reasons.push("unverified");
+    if (concept.supersededBy) p.reasons.push(`superseded by ${concept.supersededBy}`);
   }
+  // Freshness: a page past `stale_after` that no one has verified since it
+  // expired is exactly the rot nobody was told about. A verification at or
+  // after `stale_after` means the content was re-checked, so it drops out.
+  for (const concept of listConcepts({ includeBody: false })) {
+    const staleAt = staleAfter(concept.frontmatter);
+    if (staleAt == null || now < staleAt) continue;
+    if (concept.verifiedAt && Date.parse(concept.verifiedAt) >= staleAt) continue;
+    if (inCooldown(concept.id)) continue;
+    proposalFor(concept).reasons.push(`stale ${Math.floor((now - staleAt) / DAY_MS)} days`);
+  }
+  const proposals = [...byId.values()].map(({ reasons, ...p }) => ({ ...p, reason: reasons.join("; ") }));
   // Sort: superseded first, then by citeCount desc, then hitCount desc
   return proposals
     .sort((a, b) => (b.supersededBy ? 1 : 0) - (a.supersededBy ? 1 : 0) || b.citeCount - a.citeCount || b.hitCount - a.hitCount)
