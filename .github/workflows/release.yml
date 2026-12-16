@@ -45,12 +45,19 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Lowercase image name
+        # ghcr 要求仓库名全小写；github.repository 是 FindDataTechnology/fd-knowledge
+        # （v0.1.5 实测 buildx: repository name must be lowercase）。该镜像不在出片
+        # 链上（生产镜像走 tcr-image-pipeline），但红结论会淹没真红。
+        id: image
+        run: echo "name=${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
       - name: Build and push Docker image
         uses: docker/build-push-action@v5
         with:
           context: .
           push: true
           tags: |
-            ghcr.io/${{ github.repository }}:${{ github.ref_name }}
-            ghcr.io/${{ github.repository }}:latest
+            ghcr.io/${{ steps.image.outputs.name }}:${{ github.ref_name }}
+            ghcr.io/${{ steps.image.outputs.name }}:latest
           platforms: linux/amd64,linux/arm64
