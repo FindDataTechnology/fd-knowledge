@@ -1,0 +1,26 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: memory-knowledge-promotion
+    files:
+      - src/core/knowledge-store.js
+      - src/http/index.js
+      - test/knowledge-promote.test.js
+    acceptance:
+      - id: promote-idempotent
+        kind: command-succeeds
+        command: bash -c 'grep -q "promote" src/http/index.js && node --test test/knowledge-promote.test.js'
+        note: "promote 建草稿：frontmatter.sources/promoted_from 原样、status=draft；同 promoted_from 二次提交返回既有 id 且 duplicate=true（幂等，负例：不同来源产生两页）；默认检索不可见、verify 后可见。"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: memory-knowledge-promotion
+    needs: ["1.1"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate memory-knowledge-promotion --strict
+    cls: codeable

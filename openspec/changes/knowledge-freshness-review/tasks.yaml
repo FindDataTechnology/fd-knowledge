@@ -1,0 +1,41 @@
+tasks:
+  - id: "1.1"
+    kind: implement
+    role: tide-implementer
+    change: knowledge-freshness-review
+    files:
+      - src/core/knowledge-store.js
+      - src/http/index.js
+      - test/knowledge-stale.test.js
+    acceptance:
+      - id: stale-list
+        kind: command-succeeds
+        command: bash -c 'grep -q "listStaleConcepts" src/core/knowledge-store.js && node --test test/knowledge-stale.test.js'
+        note: "构造 stale_after 已过的两页（过期 3 天/10 天）：清单按降序、overdue_days 数值正确；无 stale 页时空数组。负例：未过期页不得出现在清单。"
+    cls: codeable
+  - id: "1.2"
+    kind: implement
+    role: tide-implementer
+    change: knowledge-freshness-review
+    needs: ["1.1"]
+    files:
+      - src/core/knowledge-store.js
+      - src/http/index.js
+      - test/knowledge-stale.test.js
+    acceptance:
+      - id: search-excludes-stale
+        kind: command-succeeds
+        command: bash -c 'grep -q "includeStale" src/core/knowledge-store.js && node --test test/knowledge-stale.test.js'
+        note: "同一 query：默认结果不含 stale 页、includeStale=true 含且带 stale 标记；review queue 出现 stale 理由、verifyConcept 后消失（负例对照齐全）。"
+    cls: codeable
+  - id: "2.1"
+    kind: review
+    role: tide-reviewer
+    change: knowledge-freshness-review
+    needs: ["1.2"]
+    files: []
+    acceptance:
+      - id: strict
+        kind: command-succeeds
+        command: npx openspec validate knowledge-freshness-review --strict
+    cls: codeable
