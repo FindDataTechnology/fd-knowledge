@@ -38,6 +38,11 @@ const MIME_BY_EXT = new Map([
   [".csv", "text/plain; charset=utf-8"],
   [".html", "text/plain; charset=utf-8"], // 沙箱渲染：字节原样，绝不回 text/html
   [".json", "application/json; charset=utf-8"],
+  // Office 文档（2026-12-17）：宣传物料/交付文档的常见载体。OOXML 是 ZIP 容器，
+  // 浏览器只会下载不会在本 origin 渲染，安全模型与 pdf 同级。
+  [".pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"],
+  [".docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+  [".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
 ]);
 
 export function mimeForName(name = "") {
