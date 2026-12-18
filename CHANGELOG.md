@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.7] - 2026-12-19
+
+### Added
+- Preset-driven write gate (`src/core/knowledge-preset.js`, `src/mcp/preset.js`, `src/http/index.js`): an undeclared preset never blocks writes (compatibility contract); declares allowed types (OKF house types), public visibility, and feeds.
+
+### Fixed
+- Release workflow: multi-arch Docker build needs QEMU on amd64 runners (`exec format error` measured at v0.1.6).
+
 ## [0.1.2] - 2026-12-04
 
 ### Fixed
