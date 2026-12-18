@@ -13,7 +13,26 @@ import { runDigest, digestStatus } from "../core/knowledge-digest.js";
 import { runAndRecord, latestAttestation, listComputations } from "../core/knowledge-attest.js";
 import { knowledgeMetrics } from "../core/knowledge-metrics.js";
 import { HOUSE_TYPES } from "../core/knowledge-okf.js";
+import { assertFeedAllowed, assertCreateAllowed, getKnowledgePreset } from "../core/knowledge-preset.js";
 import { registerArtifactRoutes } from "./artifact-routes.js";
+
+// 预设闸（memory-plugin-system）：写路径按当前预设校验。预设来源：请求头
+// x-fd-knowledge-preset（宿主/网关注入）→ FD_KNOWLEDGE_PROFILE → agent-work。
+// 存量可见性不受影响：这里只拦「新建」与「公开」，不改既有页。
+function presetOf(req) {
+  const raw = req?.headers?.["x-fd-knowledge-preset"] ?? process.env.FD_KNOWLEDGE_PROFILE;
+  const v = String(raw ?? "").trim();
+  // Undeclared = no preset gate. Backward compatibility is the contract: a
+  // deployment that never opted into a preset must behave exactly as before
+  // this gate existed (existing tests and the public-publish flow rely on it).
+  return v || null;
+}
+
+// 同一条路由可能被 preset_forbidden 拒绝：统一 403 + 结构化原因，让调用方
+// 看见「哪个预设、白名单是什么」，而不是一句 400。
+function presetRefusal(err) {
+  return err && typeof err === "object" && err.error === "preset_forbidden" ? err : null;
+}
 
 function defaultHumanActor(req) {
   const email = req.user?.email || req.ssoUser?.email || null;
@@ -184,8 +203,17 @@ export function registerKnowledgeRoutes({ app, humanActor = defaultHumanActor, c
   // `publish-public` is not swallowed as a concept id.
   app.post("/api/knowledge/pages/:id(*)/publish-public", (req, res) => {
     try {
+      // 预设闸：只有 allowPublic 的预设可公开投影；未声明预设时不拦。
+      const pubPreset = presetOf(req);
+      if (pubPreset && !getKnowledgePreset(pubPreset).allowPublic) {
+        return res.status(403).json({
+          error: "preset_forbidden", preset: pubPreset, operation: "knowledge_publish_public",
+          reason: `public visibility not allowed in preset '${pubPreset}'`,
+        });
+      }
       res.json({ page: knowledge.publishPublicConcept(req.params.id, { groups: callerGroups(req) }) });
     } catch (err) {
+      if (presetRefusal(err)) return res.status(403).json(err);
       const status = err.message === "publish_not_authorized" ? 403 : 400;
       res.status(status).json({ error: err.message });
     }
@@ -290,6 +318,10 @@ export function registerKnowledgeRoutes({ app, humanActor = defaultHumanActor, c
       if (!id || !label || !slice) {
         return res.status(400).json({ error: "id, label, slice required" });
       }
+      // 预设闸：episodic-trace / vector-only 关闭 Feed（只拦新建）。
+      const feedPreset = presetOf(req);
+      const refusal = feedPreset ? assertFeedAllowed(feedPreset) : null;
+      if (refusal) return res.status(403).json(refusal);
       const feed = knowledge.createFeed({ id, ownerScope: email, label, slice, expiresAt });
       res.status(201).json({ feed });
     } catch (err) {
@@ -444,10 +476,14 @@ export function registerKnowledgeRoutes({ app, humanActor = defaultHumanActor, c
   app.post("/api/knowledge/pages", (req, res) => {
     try {
       const actor = humanActor(req) || "human:local";
-      const { id, type, title, description, body, space, status, audience } = req.body || {};
+      const { id, type, title, description, body, space, status, audience, visibility } = req.body || {};
       if (!title || String(title).trim() === "") {
         return res.status(400).json({ error: "title is required" });
       }
+      // 预设闸：类型白名单 / 公开可见性（存量不受影响，只拦新写入）。
+      const preset = presetOf(req);
+      const refusal = preset ? assertCreateAllowed(preset, {type: type || "Note", visibility}) : null;
+      if (refusal) return res.status(403).json(refusal);
       const created = knowledge.createConcept({
         id: id || undefined,
         type: type || "Note",

@@ -1,0 +1,80 @@
+// Knowledge preset policy: type whitelist, audience ACL, feed and review flags.
+// Shapes are intentionally small so fd-knowledge can call it without importing
+// a memory service; defaults preserve the legacy behavior.
+
+export const KNOWLEDGE_PRESETS = {
+  "agent-work": {
+    types: ["Decision", "Howto", "Reference", "Note"],
+    audience: "team",
+    allowPublic: false,
+    feed: {enabled: true, mode: "ro", maxSlices: 10, curated: false},
+    review: {enabled: false, autoPropose: false, cooldownDays: 0},
+    freshness: {enabled: false, staleAfterDays: 0},
+    citations: {enabled: true, autoRecord: true, reviewThreshold: null, entityLinking: false},
+  },
+  "knowledge-curation": {
+    types: ["Decision", "Howto", "Tutorial", "Reference", "Explanation", "Note", "MOC", "Runbook", "Index", "Attested Computation", "Source"],
+    audience: "public",
+    allowPublic: true,
+    feed: {enabled: true, mode: "ro", maxSlices: 50, curated: true},
+    review: {enabled: true, autoPropose: true, cooldownDays: 7},
+    freshness: {enabled: true, staleAfterDays: 90},
+    citations: {enabled: true, autoRecord: true, reviewThreshold: 5, entityLinking: false},
+  },
+  "episodic-trace": {
+    types: ["Note"],
+    audience: "private",
+    allowPublic: false,
+    feed: {enabled: false, mode: "ro", maxSlices: 0, curated: false},
+    review: {enabled: false, autoPropose: false, cooldownDays: 0},
+    freshness: {enabled: false, staleAfterDays: 0},
+    citations: {enabled: false, autoRecord: false, reviewThreshold: null, entityLinking: false},
+  },
+  "graph-rag": {
+    types: ["Reference", "Explanation", "Note", "Attested Computation"],
+    audience: "team",
+    allowPublic: false,
+    feed: {enabled: true, mode: "rw", maxSlices: 20, curated: false},
+    review: {enabled: true, autoPropose: false, cooldownDays: 14},
+    freshness: {enabled: true, staleAfterDays: 180},
+    citations: {enabled: true, autoRecord: true, reviewThreshold: 3, entityLinking: true},
+  },
+  "vector-only": {
+    types: ["Note"],
+    audience: "private",
+    allowPublic: false,
+    feed: {enabled: false, mode: "ro", maxSlices: 0, curated: false},
+    review: {enabled: false, autoPropose: false, cooldownDays: 0},
+    freshness: {enabled: false, staleAfterDays: 0},
+    citations: {enabled: false, autoRecord: false, reviewThreshold: null, entityLinking: false},
+  },
+};
+
+export function getKnowledgePreset(id) {
+  return KNOWLEDGE_PRESETS[id] ?? KNOWLEDGE_PRESETS["agent-work"];
+}
+
+export function assertCreateAllowed(presetId, input) {
+  const preset = getKnowledgePreset(presetId);
+  const type = input.type ?? "Note";
+  if (!preset.types.includes(type)) {
+    return {
+      error: "preset_forbidden", preset: presetId, operation: "knowledge_create",
+      reason: `type '${type}' not allowed in preset '${presetId}'`, allowedTypes: preset.types,
+    };
+  }
+  if (input.visibility === "public" && !preset.allowPublic) {
+    return {
+      error: "preset_forbidden", preset: presetId, operation: "knowledge_create",
+      reason: `public visibility not allowed in preset '${presetId}'`, allowedAudience: preset.audience,
+    };
+  }
+  return null;
+}
+
+export function assertFeedAllowed(presetId) {
+  const preset = getKnowledgePreset(presetId);
+  return preset.feed.enabled ? null : {
+    error: "preset_forbidden", preset: presetId, operation: "knowledge_feed_create", reason: "feed disabled",
+  };
+}
