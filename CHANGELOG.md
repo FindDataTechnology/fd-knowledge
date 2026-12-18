@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.8] - 2026-12-19
+
+### Fixed
+- Compat contract now lives in the gate itself: an undeclared preset (`undefined` / `null` / blank) returns `null` (allow) instead of silently falling back to `agent-work` and blocking. Measured on prod 2026-12-19: `assertCreateAllowed(undefined,{type:"Whatever"})` returned `preset_forbidden`, the opposite of the documented "undeclared preset = no gate".
+- `src/mcp/preset.js` no longer rewrites "undeclared" into `agent-work` (`?? "agent-work"` removed from all three helpers); the effective id is now explicit-arg > `FD_KNOWLEDGE_PROFILE` > undeclared.
+
+### Added
+- Red-then-green contract tests: undeclared never blocks (4 inputs), and a negative arm proving a *declared* preset still enforces its whitelist.
+
 ## [0.1.7] - 2026-12-19
 
 ### Added
