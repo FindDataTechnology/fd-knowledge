@@ -12,7 +12,7 @@ import { serveStdio } from "./mcp/index.js";
 const HELP = `knowledge — standalone knowledge base (知库)
 
 Usage:
-  knowledge serve [--port N] [--data-dir DIR] [--db FILE]
+  knowledge serve [--port N] [--host HOST] [--data-dir DIR] [--db FILE]
   knowledge init [DIR]
   knowledge create --title TITLE [--type TYPE] [--id ID] [--body TEXT] [--space DIR]
   knowledge get ID
@@ -21,7 +21,7 @@ Usage:
   knowledge mcp
   knowledge --help
 
-Environment: KNOWLEDGE_DATA_DIR (default: cwd), DB_PATH, PORT.`;
+Environment: KNOWLEDGE_DATA_DIR (default: cwd), DB_PATH, PORT, KNOWLEDGE_HOST.`;
 
 function resolvePaths(values = {}) {
   const dataDir = path.resolve(values["data-dir"] || process.env.KNOWLEDGE_DATA_DIR || ".");
@@ -47,6 +47,7 @@ async function main(argv) {
     allowPositionals: true,
     options: {
       port: { type: "string" },
+      host: { type: "string" },
       "data-dir": { type: "string" },
       db: { type: "string" },
       id: { type: "string" },
@@ -60,7 +61,12 @@ async function main(argv) {
 
   if (command === "serve") {
     resolvePaths(values);
-    startServer({ port: Number(values.port) || undefined, dataDir: values["data-dir"], dbPath: values.db });
+    startServer({
+      port: Number(values.port) || undefined,
+      host: values.host || undefined,
+      dataDir: values["data-dir"],
+      dbPath: values.db,
+    });
     return;
   }
   if (command === "init") {

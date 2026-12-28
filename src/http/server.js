@@ -15,7 +15,12 @@ export function createKnowledgeApp({ humanActor, callerGroups } = {}) {
   return app;
 }
 
-export function startServer({ port = Number(process.env.PORT) || 3030, dataDir, dbPath } = {}) {
+export function startServer({
+  port = Number(process.env.PORT) || 3030,
+  host = process.env.KNOWLEDGE_HOST || undefined,
+  dataDir,
+  dbPath,
+} = {}) {
   const root = path.resolve(dataDir || process.env.KNOWLEDGE_DATA_DIR || ".");
   const dir = path.join(root, "knowledge");
   configureKnowledge({
@@ -27,9 +32,10 @@ export function startServer({ port = Number(process.env.PORT) || 3030, dataDir, 
   setPublicDir(process.env.KNOWLEDGE_PUBLIC_DIR || null);
 
   const app = createKnowledgeApp();
-  const server = app.listen(port, () => {
-    process.stdout.write(`knowledge server listening on :${port} (bundle ${knowledgeDir()})\n`);
-  });
+  const onListening = () => {
+    process.stdout.write(`knowledge server listening on ${host || "0.0.0.0"}:${port} (bundle ${knowledgeDir()})\n`);
+  };
+  const server = host ? app.listen(port, host, onListening) : app.listen(port, onListening);
   return server;
 }
 

@@ -57,6 +57,17 @@ test("HTTP startServer indexes an existing bundle on boot", async () => {
   }
 });
 
+test("HTTP startServer can bind loopback only when host is specified", async () => {
+  const root = seedBundle();
+  const server = startServer({ port: 0, host: "127.0.0.1", dataDir: root, dbPath: path.join(root, "index.db") });
+  await once(server, "listening");
+  try {
+    assert.equal(server.address().address, "127.0.0.1");
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
 test("search before readiness is not-ready, not an empty hit list", () => {
   const root = seedBundle();
   configureKnowledge({
