@@ -45,6 +45,15 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # ghcr 推送前必须登录：GITHUB_TOKEN 有 packages:write 也不会被 buildx
+      # 自动使用，缺 login-action 时 push 匿名提交 → 403（v0.1.9 实测）。
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Lowercase image name
         # ghcr 要求仓库名全小写；github.repository 是 FindDataTechnology/fd-knowledge
         # （v0.1.5 实测 buildx: repository name must be lowercase）。该镜像不在出片
