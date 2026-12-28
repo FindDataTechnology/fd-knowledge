@@ -54,6 +54,9 @@ function conceptView(concept) {
 }
 
 export function registerKnowledgeRoutes({ app, humanActor = defaultHumanActor, callerGroups = defaultCallerGroups }) {
+  // Register the more specific /pages/:id/artifacts routes before the generic
+  // /pages/:id(*) routes; Express 4 otherwise lets :id(*) swallow the suffix.
+  registerArtifactRoutes({ app, humanActor, callerGroups });
   app.get("/api/knowledge/export", (_req, res) => {
     try {
       const archive = exportBundle(knowledge.knowledgeDir());
@@ -285,9 +288,16 @@ export function registerKnowledgeRoutes({ app, humanActor = defaultHumanActor, c
   });
 
   // ── Knowledge Feeds (openspec: knowledge-feed 6.2) ──────────────────────────
-  // Owner-scoped management (only bundle owner can manage)
-  function requireFeedOwner(req, res, feed) {
+  // Owner-scoped management (only bundle owner can manage). Local single-user
+  // mode (AUTH_MODE !== forward_auth) uses the same "local" scope as defaultHumanActor.
+  function feedOwnerEmail(req) {
     const email = req.user?.email || req.ssoUser?.email;
+    if (email) return email;
+    return process.env.AUTH_MODE !== "forward_auth" ? "local" : null;
+  }
+
+  function requireFeedOwner(req, res, feed) {
+    const email = feedOwnerEmail(req);
     if (!email) return res.status(401).json({ error: "authentication required" });
     if (feed.ownerScope !== email && !req.user?.groups?.includes("platform")) {
       return res.status(403).json({ error: "only feed owner can manage" });
@@ -314,7 +324,7 @@ export function registerKnowledgeRoutes({ app, humanActor = defaultHumanActor, c
   app.post("/api/knowledge/feeds", (req, res) => {
     try {
       const { id, label, slice, expiresAt } = req.body || {};
-      const email = req.user?.email || req.ssoUser?.email || "local";
+      const email = feedOwnerEmail(req) || "local";
       if (!id || !label || !slice) {
         return res.status(400).json({ error: "id, label, slice required" });
       }
@@ -330,8 +340,8 @@ export function registerKnowledgeRoutes({ app, humanActor = defaultHumanActor, c
   });
 
   app.get("/api/knowledge/feeds", (req, res) => {
-    const email = req.user?.email || req.ssoUser?.email;
-    const feeds = knowledge.listFeeds({ ownerScope: email });
+    const email = feedOwnerEmail(req);
+    const feeds = knowledge.listFeeds({ ownerScope: email || undefined });
     res.json({ feeds });
   });
 
@@ -508,12 +518,25 @@ export function registerKnowledgeRoutes({ app, humanActor = defaultHumanActor, c
       const existing = knowledge.getConcept(req.params.id, { groups: callerGroups(req) });
       if (!existing) return res.status(404).json({ error: "Not found" });
       const actor = humanActor(req) || "human:local";
-      const { type, title, description, body, status, stale_after, superseded_by, audience } = req.body || {};
+      const { type, title, description, body, status, stale_after, superseded_by, audience, tags, computation, runtime } = req.body || {};
       const frontmatter = { ...existing.frontmatter };
       if (type !== undefined) frontmatter.type = type;
       if (title !== undefined) frontmatter.title = title;
       if (description !== undefined) frontmatter.description = description;
       if (status !== undefined) frontmatter.status = status;
+      if (tags !== undefined) {
+        frontmatter.tags = Array.isArray(tags)
+          ? tags.map((t) => String(t).trim()).filter(Boolean)
+          : [];
+      }
+      if (computation !== undefined) {
+        if (typeof computation === "string" && computation.trim()) frontmatter.computation = computation.trim();
+        else delete frontmatter.computation;
+      }
+      if (runtime !== undefined) {
+        if (typeof runtime === "string" && runtime.trim()) frontmatter.runtime = runtime.trim();
+        else delete frontmatter.runtime;
+      }
       if (audience !== undefined) {
         if (typeof audience === "string" && audience.trim()) frontmatter.audience = audience.trim();
         else delete frontmatter.audience;
@@ -661,5 +684,4 @@ export function registerKnowledgeRoutes({ app, humanActor = defaultHumanActor, c
       res.status(500).json({ error: err.message });
     }
   });
-  registerArtifactRoutes({ app, humanActor, callerGroups });
 }

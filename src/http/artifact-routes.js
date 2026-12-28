@@ -115,4 +115,22 @@ export function registerArtifactRoutes({ app, humanActor, callerGroups }) {
       res.status(400).json({ error: err.message });
     }
   });
+
+  app.delete("/api/knowledge/pages/:id(*)/artifacts/:sha256", (req, res) => {
+    try {
+      const actor = humanActor(req);
+      if (!actor) return res.status(401).json({ error: "identity required" });
+      const page = knowledge.getConcept(req.params.id, { groups: callerGroups(req) });
+      if (!page || page.scope !== "own") return res.status(404).json({ error: "Not found" });
+      const existing = artifactRefsOf(page.frontmatter);
+      const remaining = existing.filter((a) => a.sha256 !== req.params.sha256);
+      const frontmatter = { ...page.frontmatter };
+      if (remaining.length) frontmatter.artifacts = remaining;
+      else delete frontmatter.artifacts;
+      const updated = knowledge.writeConcept({ id: page.id, frontmatter, body: page.body });
+      res.json({ page: { id: updated.id, artifacts: artifactRefsOf(updated.frontmatter) } });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
 }

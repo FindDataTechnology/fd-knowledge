@@ -18,6 +18,7 @@ Shipped in plain JavaScript ES modules, not TypeScript. The working knowledge co
 - **信任分层**：unverified → machine-confirmed → human-reviewed，agent 重写自动降级
 - **生命周期**：draft / stable / deprecated + superseded_by 替代链
 - **双协议**：HTTP REST API + MCP (stdio / streamable-http)
+- **管理工作台**：`serve` 内置零构建静态 SPA（`/workbench/`），覆盖知识页编辑/审核、图谱、健康与索引、访问 Feed、公开只读、导入导出
 - **CLI**：`knowledge serve | mcp | lint | rebuild | export | import | digest | attest | map`
 - **零依赖模式**：`KNOWLEDGE_ZERO_DEP=1` 使用 Node 内置 sqlite，无需编译
 
@@ -27,7 +28,7 @@ Shipped in plain JavaScript ES modules, not TypeScript. The working knowledge co
 # 安装
 npm i fd-knowledge
 
-# 启动 HTTP 服务
+# 启动 HTTP 服务（管理界面：http://127.0.0.1:3030/workbench/）
 npx knowledge serve
 
 # 或启动 MCP 服务（stdio，供 dsh 等宿主挂载）

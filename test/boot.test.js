@@ -68,6 +68,34 @@ test("HTTP startServer can bind loopback only when host is specified", async () 
   }
 });
 
+test("HTTP serves the workbench UI at /workbench/ and redirects /", async () => {
+  const root = seedBundle();
+  const server = startServer({ port: 0, host: "127.0.0.1", dataDir: root, dbPath: path.join(root, "index.db") });
+  await once(server, "listening");
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const home = await fetch(`${base}/`, { redirect: "manual" });
+    assert.equal(home.status, 302);
+    assert.equal(home.headers.get("location"), "/workbench/");
+
+    const page = await fetch(`${base}/workbench/`);
+    assert.equal(page.status, 200);
+    assert.match(page.headers.get("content-type") || "", /text\/html/);
+    const html = await page.text();
+    assert.match(html, /知库 · 管理台/);
+    assert.match(html, /app\.js/);
+
+    const appJs = await fetch(`${base}/workbench/app.js`);
+    assert.equal(appJs.status, 200);
+    assert.match(appJs.headers.get("content-type") || "", /javascript/);
+
+    const api = await fetch(`${base}/api/knowledge/health`);
+    assert.equal(api.status, 200);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
 test("search before readiness is not-ready, not an empty hit list", () => {
   const root = seedBundle();
   configureKnowledge({

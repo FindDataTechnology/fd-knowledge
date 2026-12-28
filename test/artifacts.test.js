@@ -107,6 +107,14 @@ test("REST: upload → attach to page → fetch as reader; unreferenced sha is 4
     assert.equal(got.status, 200);
     assert.equal(got.headers.get("x-content-type-options"), "nosniff");
     assert.deepEqual(Buffer.from(await got.arrayBuffer()), bytes);
+
+    // detach: page frontmatter no longer references the sha, so reader GET is 404
+    const detach = await fetch(`${h.base}/api/knowledge/pages/notes/with-asset/artifacts/${artifact.sha256}`, {
+      method: "DELETE",
+    });
+    assert.equal(detach.status, 200);
+    assert.equal((await detach.json()).page.artifacts.length, 0);
+    assert.equal((await fetch(`${h.base}/api/knowledge/artifacts/${artifact.sha256}`)).status, 404);
   } finally {
     await h.close();
   }

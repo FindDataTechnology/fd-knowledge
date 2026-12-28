@@ -1,9 +1,12 @@
 import express from "express";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { registerKnowledgeRoutes } from "./index.js";
 import { configureKnowledge, knowledgeDir, ensureIndexReady } from "../core/knowledge-store.js";
 import { setPublicDir } from "../core/knowledge-publication.js";
 import { createNodeSqlitePort } from "../ports/index.js";
+
+const WORKBENCH_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "workbench");
 
 // Build an Express app. The caller owns identity (humanActor/callerGroups) and
 // the data root; this function only wires the knowledge surfaces.
@@ -12,6 +15,20 @@ export function createKnowledgeApp({ humanActor, callerGroups } = {}) {
   const app = express();
   app.use(express.json({ limit: "5mb" }));
   registerKnowledgeRoutes({ app, humanActor, callerGroups });
+
+  // Human management workbench (static, no build step). APIs stay under /api/*.
+  app.use(
+    "/workbench",
+    express.static(WORKBENCH_DIR, {
+      index: "index.html",
+      etag: true,
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith(".html")) res.setHeader("Cache-Control", "no-cache");
+      },
+    }),
+  );
+  app.get("/", (_req, res) => res.redirect(302, "/workbench/"));
+  app.get("/favicon.ico", (_req, res) => res.redirect(302, "/workbench/favicon.svg"));
   return app;
 }
 

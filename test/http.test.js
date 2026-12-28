@@ -182,3 +182,76 @@ test("REST: feed read requires feedId and owner; never falls back to full search
     await close();
   }
 });
+
+test("REST: local single-user mode manages feeds without forward_auth identity", async () => {
+  const { base, close } = await boot();
+  try {
+    const createRes = await fetch(`${base}/api/knowledge/pages`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id: "notes/local-feed", type: "Reference", title: "Local feed page", body: "local mode needle" }),
+    });
+    assert.equal(createRes.status, 201);
+    assert.equal(
+      (await fetch(`${base}/api/knowledge/pages/notes/local-feed/verify`, { method: "POST" })).status,
+      200,
+    );
+
+    const feedRes = await fetch(`${base}/api/knowledge/feeds`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id: "local-feed", label: "local feed", slice: { min_trust: "human-reviewed" } }),
+    });
+    assert.equal(feedRes.status, 201);
+
+    const list = await (await fetch(`${base}/api/knowledge/feeds`)).json();
+    assert.ok(list.feeds.some((f) => f.id === "local-feed" && f.ownerScope === "local"));
+
+    const read = await fetch(`${base}/api/knowledge/feed/search?q=needle&feedId=local-feed`);
+    assert.equal(read.status, 200);
+    assert.ok((await read.json()).results.some((r) => r.id === "notes/local-feed"));
+
+    const del = await fetch(`${base}/api/knowledge/feeds/local-feed`, { method: "DELETE" });
+    assert.equal(del.status, 200);
+  } finally {
+    await close();
+  }
+});
+
+test("REST: updating a page persists tags and computation fields", async () => {
+  const { base, close } = await boot();
+  try {
+    const create = await fetch(`${base}/api/knowledge/pages`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id: "notes/meta", type: "Concept", title: "Meta page", body: "body" }),
+    });
+    assert.equal(create.status, 201);
+    const put = await fetch(`${base}/api/knowledge/pages/notes/meta`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        title: "Meta page",
+        body: "body",
+        tags: ["product", " public "],
+        computation: "bundle.concept-count",
+        runtime: "bundle-stats",
+      }),
+    });
+    assert.equal(put.status, 200);
+    assert.deepEqual((await put.json()).page.tags, ["product", "public"]);
+    const read = await (await fetch(`${base}/api/knowledge/pages/notes/meta`)).json();
+    assert.equal(read.page.frontmatter.computation, "bundle.concept-count");
+    assert.equal(read.page.frontmatter.runtime, "bundle-stats");
+    const clear = await fetch(`${base}/api/knowledge/pages/notes/meta`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ title: "Meta page", body: "body", runtime: "" }),
+    });
+    assert.equal(clear.status, 200);
+    const cleared = await (await fetch(`${base}/api/knowledge/pages/notes/meta`)).json();
+    assert.equal(cleared.page.frontmatter.runtime, undefined);
+  } finally {
+    await close();
+  }
+});
