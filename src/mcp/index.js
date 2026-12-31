@@ -12,12 +12,14 @@ const TOOLS = [
     name: "search_knowledge",
     description:
       "Search knowledge concepts by free text. Returns ranked concept hits with id, title, " +
-      "type, status, trust and a snippet. Follow up with read_page.",
+      "type, status, trust and a snippet. Follow up with read_page. Stale pages are excluded " +
+      "by default and reported in an explicit excluded notice.",
     inputSchema: {
       type: "object",
       properties: {
         query: { type: "string", description: "Free-text query (terms are OR'd)." },
         limit: { type: "number", description: "Max hits (1-20, default 10)." },
+        includeStale: { type: "boolean", description: "Include stale pages, marked stale (default false)." },
       },
       required: ["query"],
     },
@@ -87,9 +89,20 @@ function callTool(name, args = {}) {
       const q = String(args.query || "").trim();
       if (!q) return errText("query is required");
       try {
-        const hits = knowledge.searchConcepts(q, { limit: Math.max(1, Math.min(20, Number(args.limit) || 10)) });
-        if (!hits.length) return text(`No matches for ${JSON.stringify(q)}.`);
-        return text([`Hits (${hits.length}):`, ...hits.map(conceptLine)].join("\n"));
+        const { hits, excludedStale } = knowledge.searchConceptsWithDiagnostics(q, {
+          limit: Math.max(1, Math.min(20, Number(args.limit) || 10)),
+          includeStale: args.includeStale === true,
+        });
+        const lines = hits.length
+          ? [`Hits (${hits.length}):`, ...hits.map(conceptLine)]
+          : [`No matches for ${JSON.stringify(q)}.`];
+        if (excludedStale.length) {
+          lines.push(
+            `Excluded ${excludedStale.length} stale page(s) — past stale_after, not current answers: ` +
+            excludedStale.map((h) => h.id).join(", "),
+          );
+        }
+        return text(lines.join("\n"));
       } catch (err) {
         // A not-ready index is not "no matches"; the caller must be able to tell.
         return errText(err.message);

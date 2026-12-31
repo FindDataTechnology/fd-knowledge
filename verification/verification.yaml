@@ -8,3 +8,17 @@ bindings:
       - test/map-auto-refresh.test.js::an index written as backtick slugs produces no inbound links (regression contract)
     evidenceMode: real
     note: Real knowledge store writes to tmpdir bundle + sqlite port; lintBundle reads real markdown files.
+  - blueprint: memory-knowledge-fabric
+    story: us-mkf-governance-live
+    scenario: A1
+    tests:
+      - test/governance-live.test.js::real REST search increments the search ledger and citation rate
+    evidenceMode: real
+    note: Real Express server + SQLite search ledger; searchConcepts records both citations and search events.
+  - blueprint: memory-knowledge-fabric
+    story: us-mkf-governance-live
+    scenario: A2
+    tests:
+      - test/governance-live.test.js::a stale page is not returned as a current answer and is explicitly named as excluded
+    evidenceMode: real
+    note: Real stale_after frontmatter + REST /api/knowledge/search, verifying exclusion and explicit staleNotice.

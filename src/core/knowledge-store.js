@@ -1049,7 +1049,7 @@ function resolveReplacement(id) {
   return null;
 }
 
-export function searchConcepts(query, { limit = 10, includeDeprecated = false, includeStale = false, groups } = {}) {
+export function searchConceptsWithDiagnostics(query, { limit = 10, includeDeprecated = false, includeStale = false, groups } = {}) {
   assertIndexReady();
   // Excluded stale hits still occupy the lexical window, so overscan to keep a
   // stale cluster from starving fresh matches off the page.
@@ -1149,10 +1149,15 @@ export function searchConcepts(query, { limit = 10, includeDeprecated = false, i
     }));
 
   const n = Math.max(1, Math.min(20, limit));
-  const scored = [...hits, ...expansions, ...sharedHits]
-    // Stale pages are past `stale_after`: default results hide them so a caller
-    // never mistakes rot for current knowledge. `includeStale` returns them
-    // marked (`stale: true`) instead of hidden.
+  const candidates = [...hits, ...expansions, ...sharedHits];
+  // Stale pages are past `stale_after`: default results hide them so a caller
+  // never mistakes rot for current knowledge. `includeStale` returns them
+  // marked (`stale: true`) instead of hidden. Report what was withheld so the
+  // caller can tell "no fresh answer" from "no stale answer either".
+  const excludedStale = includeStale
+    ? []
+    : candidates.filter((h) => h.stale).map((h) => ({ id: h.id, title: h.title }));
+  const scored = candidates
     .filter((h) => includeStale || !h.stale)
     .map((h) => {
       const expPenalty = h.expansion ? (slots > 0 ? 0.2 * (h.overlap || 0) - 0.2 : -0.5) : 0;
@@ -1175,7 +1180,19 @@ export function searchConcepts(query, { limit = 10, includeDeprecated = false, i
     const citations = results.map((h) => ({ concept_id: h.id, via: "search" }));
     getStoragePort().recordKnowledgeCitations(citations);
   } catch {}
-  return results;
+  // The search ledger had a writer (`recordKnowledgeSearch`) but NO caller
+  // anywhere in the repo — `/api/knowledge/metrics` therefore reported
+  // `search.total=0` and `citationRate=null` no matter how many real searches
+  // happened. Record every real search on the same path that records its
+  // citations, so the two counters stay in step (us-mkf-governance-live.A1).
+  try {
+    getStoragePort().recordKnowledgeSearch({ query, conceptHits: results.length });
+  } catch {}
+  return { hits: results, excludedStale };
+}
+
+export function searchConcepts(query, opts) {
+  return searchConceptsWithDiagnostics(query, opts).hits;
 }
 
 // ── Source projections ──────────────────────────────────────────────────────

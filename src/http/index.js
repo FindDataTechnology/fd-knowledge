@@ -107,9 +107,17 @@ export function registerKnowledgeRoutes({ app, humanActor = defaultHumanActor, c
     const limit = Math.max(1, Math.min(20, Number(req.query?.limit) || 10));
     const includeStale = String(req.query?.includeStale ?? "") === "true";
     try {
-      const hits = knowledge.searchConcepts(q, { limit, groups, includeStale })
-        .filter((hit) => knowledge.getConcept(hit.id, { groups }));
-      res.json({ query: q, hits });
+      const { hits, excludedStale } = knowledge.searchConceptsWithDiagnostics(q, { limit, groups, includeStale });
+      res.json({
+        query: q,
+        hits: hits.filter((hit) => knowledge.getConcept(hit.id, { groups })),
+        // A stale page is never returned as a current answer. Say so explicitly
+        // instead of silently dropping it — us-mkf-governance-live.A2.
+        excludedStale,
+        staleNotice: excludedStale.length
+          ? `Excluded ${excludedStale.length} stale page(s); they are past stale_after and not current answers.`
+          : null,
+      });
     } catch (err) {
       if (err.message === "knowledge_index_not_ready") {
         return res.status(503).json({ error: err.message, indexReady: false });
