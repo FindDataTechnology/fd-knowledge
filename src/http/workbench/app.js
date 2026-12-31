@@ -1098,6 +1098,44 @@ function normalizeArtifacts(raw) {
   return raw.filter((a) => a && typeof a === "object" && a.sha256);
 }
 
+// 附件区的只读预览：视频可直接用原生播放器播放（支持拖动，依赖后端 206 Range），
+// 图片（封面/海报）按网格展示原图。该区只读，编辑/上传仍走下方附件面板。
+function renderArtifactPreviewGallery(artifacts) {
+  const videos = artifacts.filter((a) => String(a.mime || "").startsWith("video/"));
+  const images = artifacts.filter((a) => String(a.mime || "").startsWith("image/"));
+  if (!videos.length && !images.length) return "";
+  const videoCards = videos
+    .map((a) => {
+      const sha = a.sha256;
+      const name = a.name || sha.slice(0, 12);
+      const mime = a.mime || "video/mp4";
+      return `<article class="artifact-preview-card video-preview-card">
+        <video controls preload="metadata" playsinline src="${escAttr(artifactUrl(sha))}"></video>
+        <div class="artifact-preview-meta">
+          <div class="artifact-preview-name" title="${escAttr(name)}">${esc(name)}</div>
+          <div class="artifact-sub">${esc(mime)} · ${fmtBytes(a.bytes)} · ${esc(sha.slice(0, 12))}…</div>
+          <div class="artifact-preview-actions"><a class="btn tiny" href="${escAttr(artifactUrl(sha))}" target="_blank" rel="noopener" download="${escAttr(name)}">下载原文件</a></div>
+        </div>
+      </article>`;
+    })
+    .join("");
+  const imageCards = images
+    .map((a) => {
+      const sha = a.sha256;
+      const name = a.name || sha.slice(0, 12);
+      return `<a class="artifact-preview-card image-preview-card" href="${escAttr(artifactUrl(sha))}" target="_blank" rel="noopener" title="${escAttr(name)}">
+        <img src="${escAttr(artifactUrl(sha))}" alt="${escAttr(name)}" loading="lazy" />
+        <div class="artifact-preview-meta"><div class="artifact-preview-name">${esc(name)}</div><div class="artifact-sub">${fmtBytes(a.bytes)}</div></div>
+      </a>`;
+    })
+    .join("");
+  return `<section class="artifact-preview-section">
+    <div class="artifact-preview-head"><h4 class="section-title">成片与附件预览 <span class="badge">${videos.length + images.length}</span></h4><span class="field-hint">视频可直接播放；点击图片可查看原图</span></div>
+    ${videos.length ? `<div class="artifact-preview-group"><div class="artifact-preview-group-label">视频（${videos.length}）</div><div class="artifact-preview-grid video-grid">${videoCards}</div></div>` : ""}
+    ${images.length ? `<div class="artifact-preview-group"><div class="artifact-preview-group-label">图片 / 封面（${images.length}）</div><div class="artifact-preview-grid image-grid">${imageCards}</div></div>` : ""}
+  </section>`;
+}
+
 function renderEditorHtml() {
   if (state.pageLoading) {
     return `<div class="card editor-empty"><div class="empty-state"><div class="spinner"></div><p>正在加载知识页…</p></div></div>`;
@@ -1166,6 +1204,8 @@ function renderEditorHtml() {
       ${hasComputation ? `<span class="badge violet">计算证明</span>` : ""}
       <span class="badge">${esc(d.type || "Concept")}</span>
     </div>
+
+    ${renderArtifactPreviewGallery(artifacts)}
 
     <div class="editor-tabs-row">
       <div class="editor-tabs" role="tablist" aria-label="编辑模式">

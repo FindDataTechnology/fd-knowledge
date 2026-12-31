@@ -46,6 +46,51 @@ function anonymousArtifactRefs() {
   return out;
 }
 
+// 单段 byte range（视频播放器，尤其 Safari，需要 206 + Accept-Ranges 才能拖动进度条）。
+function parseByteRange(header, total) {
+  if (typeof header !== "string") return null;
+  const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+  if (!m || (!m[1] && !m[2])) return { invalid: true };
+  let start;
+  let end;
+  if (!m[1]) {
+    const suffix = Number(m[2]);
+    if (!Number.isSafeInteger(suffix) || suffix <= 0) return { invalid: true };
+    start = Math.max(0, total - suffix);
+    end = total - 1;
+  } else {
+    start = Number(m[1]);
+    end = m[2] === "" ? total - 1 : Number(m[2]);
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start >= total || end < start) return { invalid: true };
+    end = Math.min(end, total - 1);
+  }
+  return { start, end };
+}
+
+function sendArtifactBytes(req, res, ref, bytes, { cacheControl } = {}) {
+  res.setHeader("Content-Type", ref.mime);
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Content-Disposition", `inline; filename*=UTF-8''${encodeURIComponent(ref.name)}`);
+  res.setHeader("Accept-Ranges", "bytes");
+  if (cacheControl) res.setHeader("Cache-Control", cacheControl);
+  const range = parseByteRange(req.headers?.range, bytes.length);
+  if (range?.invalid) {
+    res.status(416);
+    res.setHeader("Content-Range", `bytes */${bytes.length}`);
+    res.end();
+    return;
+  }
+  if (range) {
+    const chunk = bytes.subarray(range.start, range.end + 1);
+    res.status(206);
+    res.setHeader("Content-Range", `bytes ${range.start}-${range.end}/${bytes.length}`);
+    res.setHeader("Content-Length", String(chunk.length));
+    res.end(chunk);
+    return;
+  }
+  res.send(bytes);
+}
+
 export function registerArtifactRoutes({ app, humanActor, callerGroups }) {
   app.post(
     "/api/knowledge/artifacts",
@@ -72,11 +117,7 @@ export function registerArtifactRoutes({ app, humanActor, callerGroups }) {
     if (!ref) return res.status(404).json({ error: "Not found" });
     const result = readArtifact({ dataDir: artifactsDataDir(), sha256: req.params.sha256 });
     if (!result.ok) return res.status(result.code === "artifact_corrupt" ? 409 : 404).json(result);
-    res.setHeader("Content-Type", ref.mime);
-    res.setHeader("Cache-Control", "public, max-age=60");
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader("Content-Disposition", `inline; filename*=UTF-8''${encodeURIComponent(ref.name)}`);
-    res.send(result.bytes);
+    sendArtifactBytes(req, res, ref, result.bytes, { cacheControl: "public, max-age=60" });
   });
 
   app.get("/api/knowledge/artifacts/:sha256", (req, res) => {
@@ -85,10 +126,7 @@ export function registerArtifactRoutes({ app, humanActor, callerGroups }) {
     if (!ref) return res.status(404).json({ error: "Not found" });
     const result = readArtifact({ dataDir: artifactsDataDir(), sha256: req.params.sha256 });
     if (!result.ok) return res.status(result.code === "artifact_corrupt" ? 409 : 404).json(result);
-    res.setHeader("Content-Type", ref.mime);
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader("Content-Disposition", `inline; filename*=UTF-8''${encodeURIComponent(ref.name)}`);
-    res.send(result.bytes);
+    sendArtifactBytes(req, res, ref, result.bytes);
   });
 
   app.get("/api/knowledge/pages/:id(*)/artifacts", (req, res) => {

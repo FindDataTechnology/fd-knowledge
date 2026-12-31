@@ -106,7 +106,22 @@ test("REST: upload → attach to page → fetch as reader; unreferenced sha is 4
     const got = await fetch(`${h.base}/api/knowledge/artifacts/${artifact.sha256}`);
     assert.equal(got.status, 200);
     assert.equal(got.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(got.headers.get("accept-ranges"), "bytes");
     assert.deepEqual(Buffer.from(await got.arrayBuffer()), bytes);
+
+    // byte range: video players (Safari) require 206 + Content-Range for seeking
+    const partial = await fetch(`${h.base}/api/knowledge/artifacts/${artifact.sha256}`, { headers: { Range: "bytes=0-3" } });
+    assert.equal(partial.status, 206);
+    assert.equal(partial.headers.get("content-range"), `bytes 0-3/${bytes.length}`);
+    assert.equal(partial.headers.get("content-length"), "4");
+    assert.deepEqual(Buffer.from(await partial.arrayBuffer()), bytes.subarray(0, 4));
+    const suffix = await fetch(`${h.base}/api/knowledge/artifacts/${artifact.sha256}`, { headers: { Range: "bytes=-4" } });
+    assert.equal(suffix.status, 206);
+    assert.equal(suffix.headers.get("content-range"), `bytes ${bytes.length - 4}-${bytes.length - 1}/${bytes.length}`);
+    assert.deepEqual(Buffer.from(await suffix.arrayBuffer()), bytes.subarray(-4));
+    const badRange = await fetch(`${h.base}/api/knowledge/artifacts/${artifact.sha256}`, { headers: { Range: "bytes=9999-" } });
+    assert.equal(badRange.status, 416);
+    assert.equal(badRange.headers.get("content-range"), `bytes */${bytes.length}`);
 
     // detach: page frontmatter no longer references the sha, so reader GET is 404
     const detach = await fetch(`${h.base}/api/knowledge/pages/notes/with-asset/artifacts/${artifact.sha256}`, {
