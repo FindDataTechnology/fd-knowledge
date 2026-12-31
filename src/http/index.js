@@ -15,6 +15,7 @@ import { knowledgeMetrics } from "../core/knowledge-metrics.js";
 import { HOUSE_TYPES } from "../core/knowledge-okf.js";
 import { assertFeedAllowed, assertCreateAllowed, getKnowledgePreset } from "../core/knowledge-preset.js";
 import { registerArtifactRoutes } from "./artifact-routes.js";
+import { registerFilePreviewRoutes } from "./file-preview-routes.js";
 
 // 预设闸（memory-plugin-system）：写路径按当前预设校验。预设来源：请求头
 // x-fd-knowledge-preset（宿主/网关注入）→ FD_KNOWLEDGE_PROFILE → agent-work。
@@ -94,6 +95,7 @@ function conceptView(concept) {
 
 export function registerKnowledgeRoutes({ app, humanActor = defaultHumanActor, callerGroups = defaultCallerGroups }) {
   const humanActorOf = humanActor;
+  registerFilePreviewRoutes({ app });
   // Register the more specific /pages/:id/artifacts routes before the generic
   // /pages/:id(*) routes; Express 4 otherwise lets :id(*) swallow the suffix.
   registerArtifactRoutes({ app, humanActor, callerGroups });

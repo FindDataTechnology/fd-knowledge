@@ -119,6 +119,8 @@ const state = {
   pageError: null,
   editorMode: "split",
   computeLatest: null,
+  // sha256 → file-preview-plan/1 returned by the file-preview Ability.
+  previewPlans: {},
   // graph
   graph: null,
   graphLayout: null,
@@ -609,6 +611,32 @@ function clearPageState() {
   state.pageLoading = false;
   state.pageError = null;
   state.computeLatest = null;
+  state.previewPlans = {};
+}
+
+// Preview kinds come from the file-preview Ability (GET /api/file-preview/plan),
+// never from inline MIME prefix checks in the workbench. Missing/unavailable
+// plans simply leave that attachment out of the preview gallery (download-only
+// fallback remains in the attachment list below).
+async function loadPreviewPlansFor(page) {
+  const artifacts = normalizeArtifacts(page?.frontmatter?.artifacts ?? page?.artifacts);
+  if (!artifacts.length) {
+    state.previewPlans = {};
+    return;
+  }
+  const entries = await Promise.all(
+    artifacts.map(async (a) => {
+      const name = a.name || a.sha256;
+      try {
+        const res = await knowledge.filePreviewPlan(name, a.mime || "");
+        return [a.sha256, res?.plan || null];
+      } catch {
+        return [a.sha256, null];
+      }
+    }),
+  );
+  if (state.selectedId !== page.id) return;
+  state.previewPlans = Object.fromEntries(entries.filter(([, plan]) => plan));
 }
 function updateDirtyDom() {
   const d = state.draft;
@@ -640,6 +668,8 @@ async function loadPageIntoState(id) {
     const res = await knowledge.page(id);
     if (state.selectedId !== id) return;
     applyPageResponse(res.page);
+    await loadPreviewPlansFor(res.page);
+    if (state.selectedId !== id) return;
     setCrumb(res.page.title || res.page.id);
     state.pageLoading = false;
     if (res.page.frontmatter?.computation) void loadComputeLatest(id);
@@ -701,6 +731,7 @@ async function refreshPageAndCore(id) {
   try {
     const res = await knowledge.page(id);
     applyPageResponse(res.page);
+    await loadPreviewPlansFor(res.page);
     if (res.page.frontmatter?.computation) await loadComputeLatest(id);
     else state.computeLatest = null;
   } catch (err) {
@@ -1099,28 +1130,36 @@ function normalizeArtifacts(raw) {
 }
 
 // 附件区的只读预览：视频可直接用原生播放器播放（支持拖动，依赖后端 206 Range），
-// 图片（封面/海报）按网格展示原图。该区只读，编辑/上传仍走下方附件面板。
+// 图片（封面/海报）按网格展示原图。预览类型由 file-preview Ability 的 plan 决定，
+// workbench 不再自己判断 MIME（能力可被知库/壹座/FACET/Packs 共用）。
 function renderArtifactPreviewGallery(artifacts) {
-  const videos = artifacts.filter((a) => String(a.mime || "").startsWith("video/"));
-  const images = artifacts.filter((a) => String(a.mime || "").startsWith("image/"));
+  const byKind = { video: [], image: [] };
+  for (const a of artifacts) {
+    const plan = state.previewPlans?.[a.sha256];
+    if (plan?.kind === "video") byKind.video.push({ artifact: a, plan });
+    else if (plan?.kind === "image") byKind.image.push({ artifact: a, plan });
+  }
+  const videos = byKind.video;
+  const images = byKind.image;
   if (!videos.length && !images.length) return "";
   const videoCards = videos
-    .map((a) => {
+    .map(({ artifact: a, plan }) => {
       const sha = a.sha256;
       const name = a.name || sha.slice(0, 12);
       const mime = a.mime || "video/mp4";
+      const rangeHint = plan.requiresRange ? "支持拖动进度" : "";
       return `<article class="artifact-preview-card video-preview-card">
         <video controls preload="metadata" playsinline src="${escAttr(artifactUrl(sha))}"></video>
         <div class="artifact-preview-meta">
           <div class="artifact-preview-name" title="${escAttr(name)}">${esc(name)}</div>
-          <div class="artifact-sub">${esc(mime)} · ${fmtBytes(a.bytes)} · ${esc(sha.slice(0, 12))}…</div>
+          <div class="artifact-sub">${esc(mime)} · ${fmtBytes(a.bytes)} · ${esc(sha.slice(0, 12))}…${rangeHint ? ` · ${esc(rangeHint)}` : ""}</div>
           <div class="artifact-preview-actions"><a class="btn tiny" href="${escAttr(artifactUrl(sha))}" target="_blank" rel="noopener" download="${escAttr(name)}">下载原文件</a></div>
         </div>
       </article>`;
     })
     .join("");
   const imageCards = images
-    .map((a) => {
+    .map(({ artifact: a }) => {
       const sha = a.sha256;
       const name = a.name || sha.slice(0, 12);
       return `<a class="artifact-preview-card image-preview-card" href="${escAttr(artifactUrl(sha))}" target="_blank" rel="noopener" title="${escAttr(name)}">
@@ -1129,8 +1168,8 @@ function renderArtifactPreviewGallery(artifacts) {
       </a>`;
     })
     .join("");
-  return `<section class="artifact-preview-section">
-    <div class="artifact-preview-head"><h4 class="section-title">成片与附件预览 <span class="badge">${videos.length + images.length}</span></h4><span class="field-hint">视频可直接播放；点击图片可查看原图</span></div>
+  return `<section class="artifact-preview-section" data-preview-ability="file-preview">
+    <div class="artifact-preview-head"><h4 class="section-title">成片与附件预览 <span class="badge">${videos.length + images.length}</span></h4><span class="field-hint">视频可直接播放；点击图片可查看原图 · 由 file-preview Ability 解析</span></div>
     ${videos.length ? `<div class="artifact-preview-group"><div class="artifact-preview-group-label">视频（${videos.length}）</div><div class="artifact-preview-grid video-grid">${videoCards}</div></div>` : ""}
     ${images.length ? `<div class="artifact-preview-group"><div class="artifact-preview-group-label">图片 / 封面（${images.length}）</div><div class="artifact-preview-grid image-grid">${imageCards}</div></div>` : ""}
   </section>`;
@@ -1351,7 +1390,7 @@ function renderEditorHtml() {
                         const mime = a.mime || a.contentType || "application/octet-stream";
                         const sha = a.sha256;
                         const name = a.name || sha.slice(0, 12);
-                        const isImg = mime.startsWith("image/");
+                        const isImg = state.previewPlans?.[sha]?.kind === "image";
                         return `<div class="artifact-item">
                           <div class="artifact-thumb">${isImg ? `<img src="${escAttr(artifactUrl(sha))}" alt="${escAttr(name)}" loading="lazy" />` : `<svg viewBox="0 0 24 24" width="18" height="18"><path d="M7 3.5h7l4 4V20a.5.5 0 01-.5.5h-10A.5.5 0 017 20V3.5z" stroke="currentColor" stroke-width="1.7" fill="none"/></svg>`}</div>
                           <div class="artifact-meta"><div class="artifact-name">${esc(name)}</div><div class="artifact-sub">${esc(mime)} · ${fmtBytes(a.bytes)} · ${esc(sha.slice(0, 12))}…</div></div>

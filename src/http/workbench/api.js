@@ -88,6 +88,12 @@ export const knowledge = {
   pageArtifacts: (id) => apiGet(pagePath(id, "/artifacts")),
   attachArtifacts: (id, artifacts) => apiPost(pagePath(id, "/artifacts"), { artifacts }),
   removeArtifact: (id, sha256) => apiDelete(pagePath(id, `/artifacts/${encodeURIComponent(sha256)}`)),
+  filePreviewPlan: (name, mime = "") => {
+    const qs = new URLSearchParams();
+    if (name) qs.set("name", name);
+    if (mime) qs.set("mime", mime);
+    return apiGet(`/api/file-preview/plan?${qs.toString()}`);
+  },
   uploadArtifact: async (file) => {
     const res = await fetch(`/api/knowledge/artifacts?name=${encodeURIComponent(file.name)}`, {
       method: "POST",
