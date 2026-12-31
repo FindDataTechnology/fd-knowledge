@@ -114,7 +114,7 @@ test("GET /api/knowledge/stale returns the stale list (limit honored, fresh excl
   makeConcept("notes/overdue-10", { staleAfter: tenDaysAgo, verified: true });
   makeConcept("notes/fresh", { staleAfter: new Date(now + 5 * DAY_MS).toISOString() });
 
-  const app = createKnowledgeApp();
+  const app = createKnowledgeApp({ humanActor: () => "human:test" });
   const server = app.listen(0);
   await new Promise((resolve) => server.once("listening", resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -140,7 +140,7 @@ test("GET /api/knowledge/stale returns the stale list (limit honored, fresh excl
 test("GET /api/knowledge/stale returns an empty array with no stale pages", async () => {
   setup();
   makeConcept("notes/fresh", { staleAfter: new Date(Date.now() + 5 * DAY_MS).toISOString() });
-  const app = createKnowledgeApp();
+  const app = createKnowledgeApp({ humanActor: () => "human:test" });
   const server = app.listen(0);
   await new Promise((resolve) => server.once("listening", resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -191,7 +191,7 @@ test("GET /api/knowledge/search hides stale by default and marks it with include
     body: "shared needle content too",
   });
 
-  const app = createKnowledgeApp();
+  const app = createKnowledgeApp({ humanActor: () => "human:test" });
   const server = app.listen(0);
   await new Promise((resolve) => server.once("listening", resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -282,7 +282,7 @@ test("GET /api/knowledge/stale names a page that crossed stale_after after its l
   });
   await new Promise((r) => setTimeout(r, 900));
 
-  const app = createKnowledgeApp();
+  const app = createKnowledgeApp({ humanActor: () => "human:test" });
   const server = app.listen(0);
   await new Promise((resolve) => server.once("listening", resolve));
   const base = `http://127.0.0.1:${server.address().port}`;

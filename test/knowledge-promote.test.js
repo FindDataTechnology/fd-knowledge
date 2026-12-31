@@ -21,7 +21,7 @@ async function boot() {
     storagePort: createNodeSqlitePort(path.join(root, "index.db")),
   });
   setPublicDir(null);
-  const app = createKnowledgeApp();
+  const app = createKnowledgeApp({ humanActor: () => "human:test" });
   const server = app.listen(0);
   await new Promise((resolve) => server.once("listening", resolve));
   const base = `http://127.0.0.1:${server.address().port}`;

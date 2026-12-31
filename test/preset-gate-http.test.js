@@ -19,7 +19,7 @@ async function boot() {
   const express = (await import("express")).default;
   const app = express();
   app.use(express.json());
-  registerKnowledgeRoutes({app});
+  registerKnowledgeRoutes({ app, humanActor: () => "human:test" });
   const server = http.createServer(app);
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const port = server.address().port;

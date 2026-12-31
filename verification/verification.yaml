@@ -22,3 +22,18 @@ bindings:
       - test/governance-live.test.js::a stale page is not returned as a current answer and is explicitly named as excluded
     evidenceMode: real
     note: Real stale_after frontmatter + REST /api/knowledge/search, verifying exclusion and explicit staleNotice.
+  - blueprint: memory-knowledge-fabric
+    story: us-mkf-subject-isolation
+    scenario: A1
+    tests:
+      - test/subject-isolation.test.js::unconfigured local identity: writes return 401 and no page lands
+      - test/subject-isolation.test.js::FD_KNOWLEDGE_LOCAL_ACTOR provides an explicit local identity, recorded on the page
+    evidenceMode: real
+    note: Real Express server + SQLite; unconfigured local writes return 401 with no page, explicit FD_KNOWLEDGE_LOCAL_ACTOR is attributed.
+  - blueprint: memory-knowledge-fabric
+    story: us-mkf-subject-isolation
+    scenario: A2
+    tests:
+      - test/subject-isolation.test.js::two forwarded subjects have separate actor attribution and private page visibility
+    evidenceMode: real
+    note: Two forwarded human: email subjects; private page authored by Alice is absent from Bob's search and files.

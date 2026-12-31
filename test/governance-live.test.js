@@ -25,7 +25,7 @@ async function boot() {
     knowledgeDir: path.join(root, "knowledge"),
     storagePort: createNodeSqlitePort(path.join(root, "index.db")),
   });
-  const app = createKnowledgeApp();
+  const app = createKnowledgeApp({ humanActor: () => "human:test" });
   const server = app.listen(0);
   await new Promise((resolve) => server.once("listening", resolve));
   return {

@@ -19,7 +19,7 @@ async function boot({ sharedDir = null, publicDir = null } = {}) {
     storagePort: createNodeSqlitePort(path.join(root, "index.db")),
   });
   setPublicDir(publicDir);
-  const app = createKnowledgeApp();
+  const app = createKnowledgeApp({ humanActor: () => "human:test" });
   const server = app.listen(0);
   await new Promise((resolve) => server.once("listening", resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -126,7 +126,7 @@ async function bootWithIdentity() {
     if (email) req.user = { email: String(email), groups: [] };
     next();
   });
-  registerKnowledgeRoutes({ app });
+  registerKnowledgeRoutes({ app, humanActor: (req) => (req.user?.email ? `human:${req.user.email}` : "human:test") });
   const server = app.listen(0);
   await new Promise((resolve) => server.once("listening", resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -205,7 +205,7 @@ test("REST: local single-user mode manages feeds without forward_auth identity",
     assert.equal(feedRes.status, 201);
 
     const list = await (await fetch(`${base}/api/knowledge/feeds`)).json();
-    assert.ok(list.feeds.some((f) => f.id === "local-feed" && f.ownerScope === "local"));
+    assert.ok(list.feeds.some((f) => f.id === "local-feed" && f.ownerScope === "test"));
 
     const read = await fetch(`${base}/api/knowledge/feed/search?q=needle&feedId=local-feed`);
     assert.equal(read.status, 200);
