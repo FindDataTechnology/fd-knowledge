@@ -37,3 +37,21 @@ bindings:
       - test/subject-isolation.test.js::two forwarded subjects have separate actor attribution and private page visibility
     evidenceMode: real
     note: Two forwarded human: email subjects; private page authored by Alice is absent from Bob's search and files.
+  - blueprint: memory-knowledge-fabric
+    story: us-mkf-index-self-connect
+    scenario: A1
+    tests:
+      - test/incremental-index.test.js::a nested index.md is an authored concept: links to it resolve and it collects backlinks
+    evidenceMode: real
+    note: Real knowledge store + sqlite port; nested experience/index.md is a concept (only ROOT index.md/log.md are reserved), links to it resolve and backlinks populate; lintBundle emits no unresolved-link. Live bundle: 195 concepts, 0 warnings, experience/index backlinks = 184.
+  - blueprint: memory-knowledge-fabric
+    story: us-mkf-write-path-scalable
+    scenario: A1
+    tests:
+      - test/incremental-index.test.js::updating a concept replaces its FTS row: old text stops matching, new text matches, no duplicates
+      - test/incremental-index.test.js::creating a page resolves inbound links that were written before the target existed
+      - test/incremental-index.test.js::deleting a concept removes its page row, FTS rows and unresolved inbound links
+      - test/incremental-index.test.js::incremental index state equals a full rebuildIndex() after create + update + delete
+      - test/incremental-index.test.js::a single write reindexes one concept and never calls the full replaceKnowledgeIndex
+    evidenceMode: real
+    note: Real knowledge store + sqlite (FTS5 + trigram); a write reindexes exactly one concept and the incremental state equals a full rebuildIndex row-for-row.

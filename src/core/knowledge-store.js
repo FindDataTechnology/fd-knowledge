@@ -578,6 +578,60 @@ export function rebuildIndex() {
   return { pages: pages.length, links: links.length };
 }
 
+// Incremental single-concept reindex (2026-12-31).
+//
+// Why: writeConcept/deleteConcept called rebuildIndex(), which walks every
+// markdown file and re-inserts every page into knowledge_fts AND the trigram
+// knowledge_fts_v2. At 388 pages one PUT cost ~1s and, worse, blocked the
+// single-threaded HTTP server while SQLite ground through both FTS tables —
+// a 184-page experience re-sync starved reads into 30s timeouts. A write
+// touches one file, so reindex exactly that concept and leave the rest of
+// the index alone. The end state matches a full rebuildIndex for this page:
+// same page row, same outbound links (resolved against existing pages), same
+// FTS text, inbound links flipped, root map refreshed.
+export function reindexConcept(rel) {
+  const id = conceptIdFromRel(rel);
+  const abs = path.join(knowledgeDir(), rel);
+  indexReady = true;
+  // Generated root files are not concepts: never index them (a full
+  // rebuildIndex skips them too — leaving a row here made indexStale true).
+  if (isReservedRel(rel)) {
+    getStoragePort().removeKnowledgeConcept(id);
+    generateIndexMap(knowledgeDir());
+    return;
+  }
+  if (!fs.existsSync(abs)) {
+    getStoragePort().removeKnowledgeConcept(id);
+    generateIndexMap(knowledgeDir());
+    return;
+  }
+  let page;
+  try {
+    page = readRel(rel);
+  } catch {
+    getStoragePort().removeKnowledgeConcept(id);
+    generateIndexMap(knowledgeDir());
+    return;
+  }
+  if (!isValidType(page.frontmatter)) {
+    getStoragePort().removeKnowledgeConcept(id);
+    generateIndexMap(knowledgeDir());
+    return;
+  }
+  const meta = conceptMeta({ frontmatter: page.frontmatter, body: page.body, rel });
+  const links = [];
+  for (const l of extractLinks(page.body)) {
+    const r = resolveLink(rel, l.target);
+    if (r.kind !== "concept" || r.id === meta.id) continue;
+    links.push({ fromId: meta.id, toId: r.id, resolved: false });
+  }
+  for (const lid of meta.related || []) {
+    if (lid && lid !== meta.id) links.push({ fromId: meta.id, toId: lid, resolved: false });
+  }
+  getStoragePort().upsertKnowledgeConcept(meta, links);
+  generateIndexMap(knowledgeDir());
+}
+
 export function writeConcept(options) {
   return withBundleLock(() => writeConceptUnlocked(options));
 }
@@ -590,7 +644,7 @@ function writeConceptUnlocked({ id, frontmatter, body, rel }) {
   const errors = lintConcept({ rel: conceptRel, frontmatter }).filter((d) => d.severity === "error");
   if (errors.length) throw new Error(errors.map((d) => d.message).join("; "));
   atomicWrite(resolved.abs, dumpPage({ frontmatter, body: body ?? "" }));
-  rebuildIndex();
+  reindexConcept(conceptRel);
   const concept = getConcept(conceptIdFromRel(conceptRel));
   // An explicitly published page stays in sync: an edit must not leave the
   // anonymous projection serving the old body.
@@ -725,7 +779,7 @@ function deleteConceptUnlocked(id) {
   const abs = resolved.abs;
   if (!fs.existsSync(abs)) return false;
   fs.rmSync(abs);
-  rebuildIndex();
+  reindexConcept(relFromConceptId(id));
   // Deleting the source withdraws its public projection: the anonymous surface
   // must 404 instead of serving the old body. Idempotent when nothing was published.
   removePublicProjection(id);

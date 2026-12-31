@@ -101,6 +101,15 @@ function createPort(handle, { pragma = true } = {}) {
     insertFts: q("INSERT INTO knowledge_fts (text, id, title) VALUES (?, ?, ?)"),
     insertFtsV2: hasTrigram ? q("INSERT INTO knowledge_fts_v2 (text, id, title) VALUES (?, ?, ?)") : null,
     insertLink: q("INSERT OR REPLACE INTO knowledge_links (from_id, to_id, resolved) VALUES (?, ?, ?)"),
+    // Single-concept index maintenance (2026-12-31). Used by reindexConcept()
+    // so an ordinary write does not rebuild the whole bundle index.
+    deletePageRow: q("DELETE FROM knowledge_pages WHERE id = ?"),
+    deleteLinksFrom: q("DELETE FROM knowledge_links WHERE from_id = ?"),
+    deleteFtsRow: q("DELETE FROM knowledge_fts WHERE id = ?"),
+    deleteFtsV2Row: hasTrigram ? q("DELETE FROM knowledge_fts_v2 WHERE id = ?") : null,
+    selectPageId: q("SELECT id FROM knowledge_pages WHERE id = ? LIMIT 1"),
+    resolveLinksTo: q("UPDATE knowledge_links SET resolved = 1 WHERE to_id = ?"),
+    unresolveLinksTo: q("UPDATE knowledge_links SET resolved = 0 WHERE to_id = ?"),
     selectPage: q(`SELECT ${PAGE_COLUMNS} FROM knowledge_pages WHERE id = ?`),
     selectAllPages: q(`SELECT ${PAGE_COLUMNS} FROM knowledge_pages ORDER BY id`),
     selectLinks: q("SELECT from_id AS fromId, to_id AS toId, resolved FROM knowledge_links ORDER BY from_id, to_id"),
@@ -252,6 +261,52 @@ function createPort(handle, { pragma = true } = {}) {
         for (const l of links) stmt.insertLink.run(l.fromId, l.toId, l.resolved ? 1 : 0);
         db.exec("COMMIT");
         return pages.length;
+      } catch (e) {
+        db.exec("ROLLBACK");
+        throw e;
+      }
+    },
+
+    // Re-index ONE concept in place: replace its page row, its outbound links
+    // and its FTS rows, then flip inbound links that point at it to resolved.
+    // Same end state as replaceKnowledgeIndex for that page, at O(1) instead
+    // of O(bundle) — writeConcept used to re-insert all 388 pages into both
+    // FTS tables on every single write.
+    upsertKnowledgeConcept(page, links = []) {
+      if (!page?.id) return 0;
+      const now = new Date().toISOString();
+      db.exec("BEGIN");
+      try {
+        stmt.deletePageRow.run(page.id);
+        stmt.deleteLinksFrom.run(page.id);
+        stmt.deleteFtsRow.run(page.id);
+        if (stmt.deleteFtsV2Row) stmt.deleteFtsV2Row.run(page.id);
+        insertPageRow(page, now);
+        for (const l of links) {
+          const targetExists = l.toId === page.id || Boolean(stmt.selectPageId.get(l.toId));
+          stmt.insertLink.run(l.fromId, l.toId, targetExists ? 1 : 0);
+        }
+        stmt.resolveLinksTo.run(page.id);
+        db.exec("COMMIT");
+        return 1;
+      } catch (e) {
+        db.exec("ROLLBACK");
+        throw e;
+      }
+    },
+
+    removeKnowledgeConcept(id) {
+      if (!id) return 0;
+      const key = String(id);
+      db.exec("BEGIN");
+      try {
+        stmt.deletePageRow.run(key);
+        stmt.deleteLinksFrom.run(key);
+        stmt.deleteFtsRow.run(key);
+        if (stmt.deleteFtsV2Row) stmt.deleteFtsV2Row.run(key);
+        stmt.unresolveLinksTo.run(key);
+        db.exec("COMMIT");
+        return 1;
       } catch (e) {
         db.exec("ROLLBACK");
         throw e;

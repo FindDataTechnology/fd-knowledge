@@ -75,7 +75,13 @@ export function relFromConceptId(id) {
 }
 
 export function isReservedRel(rel) {
-  return RESERVED_FILENAMES.has(path.posix.basename(String(rel)));
+  // Only the ROOT index.md / log.md are generated ("reserved") files.
+  // Basename matching also swallowed authored sub-bundles like
+  // experience/index.md (2026-12-31): links to it read as broken
+  // (unresolved-link warnings on 184 pages) and backlinks could never
+  // resolve, because the linter's concept set silently dropped the page.
+  const normalized = String(rel).replace(/\\/g, "/").replace(/^\.\//, "");
+  return normalized === "index.md" || normalized === "log.md";
 }
 
 export function isValidType(frontmatter) {
