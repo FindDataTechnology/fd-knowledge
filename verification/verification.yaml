@@ -1,0 +1,10 @@
+schema: verification-bindings/v1
+bindings:
+  - blueprint: memory-knowledge-fabric
+    story: us-mkf-index-self-connect
+    scenario: A2
+    tests:
+      - test/map-auto-refresh.test.js::creating a concept refreshes the generated root index.md so it is not an orphan
+      - test/map-auto-refresh.test.js::an index written as backtick slugs produces no inbound links (regression contract)
+    evidenceMode: real
+    note: Real knowledge store writes to tmpdir bundle + sqlite port; lintBundle reads real markdown files.
