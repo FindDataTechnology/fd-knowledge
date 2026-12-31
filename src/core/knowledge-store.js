@@ -33,6 +33,7 @@ import {
   newConceptFrontmatter,
   HOUSE_TYPES,
 } from "./knowledge-okf.js";
+import { generateIndexMap } from "./knowledge-map.js";
 import { lintConcept } from "./knowledge-lint.js";
 import {
   publicProjection,
@@ -557,6 +558,22 @@ export function rebuildIndex() {
   }
   for (const l of links) l.resolved = ids.has(l.toId);
   getStoragePort().replaceKnowledgeIndex(pages, links);
+  // Keep the generated root map in lockstep with the bundle (2026-12-31).
+  //
+  // Why here: `generateIndexMap` used to be called only from POST /api/knowledge/import
+  // and POST /api/knowledge/map. Normal writes (createConcept / writeConcept /
+  // deleteConcept / renameConcept) called `rebuildIndex()` — which rebuilds the
+  // SQLite search index but NEVER touched `index.md`. The root map was therefore
+  // frozen at its last import (2026-12-29 on this machine: 3 links, all marketing),
+  // while knowledge-lint.js treats ONLY root `index.md` links as reachability for
+  // orphans. Result: 184/184 experience pages were orphans even though
+  // `experience/index` listed every one of them, and each re-sync reproduced it.
+  //
+  // `index.md` is reserved and generated, so refreshing it inside the same
+  // bundle-lock-guarded rebuild keeps it deterministic and idempotent, and
+  // makes an orphan a real signal again (an unlinked page is now genuinely
+  // unlinked, not a victim of a stale map).
+  generateIndexMap(knowledgeDir());
   indexReady = true;
   return { pages: pages.length, links: links.length };
 }
