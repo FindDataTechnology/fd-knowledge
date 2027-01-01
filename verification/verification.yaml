@@ -4,54 +4,54 @@ bindings:
     story: us-mkf-index-self-connect
     scenario: A2
     tests:
-      - test/map-auto-refresh.test.js::creating a concept refreshes the generated root index.md so it is not an orphan
-      - test/map-auto-refresh.test.js::an index written as backtick slugs produces no inbound links (regression contract)
+      - "test/map-auto-refresh.test.js::creating a concept refreshes the generated root index.md so it is not an orphan"
+      - "test/map-auto-refresh.test.js::an index written as backtick slugs produces no inbound links (regression contract)"
     evidenceMode: real
-    note: Real knowledge store writes to tmpdir bundle + sqlite port; lintBundle reads real markdown files.
+    note: "Real knowledge store writes to tmpdir bundle + sqlite port; lintBundle reads real markdown files."
   - blueprint: memory-knowledge-fabric
     story: us-mkf-governance-live
     scenario: A1
     tests:
-      - test/governance-live.test.js::real REST search increments the search ledger and citation rate
+      - "test/governance-live.test.js::real REST search increments the search ledger and citation rate"
     evidenceMode: real
-    note: Real Express server + SQLite search ledger; searchConcepts records both citations and search events.
+    note: "Real Express server + SQLite search ledger; searchConcepts records both citations and search events."
   - blueprint: memory-knowledge-fabric
     story: us-mkf-governance-live
     scenario: A2
     tests:
-      - test/governance-live.test.js::a stale page is not returned as a current answer and is explicitly named as excluded
+      - "test/governance-live.test.js::a stale page is not returned as a current answer and is explicitly named as excluded"
     evidenceMode: real
-    note: Real stale_after frontmatter + REST /api/knowledge/search, verifying exclusion and explicit staleNotice.
+    note: "Real stale_after frontmatter + REST /api/knowledge/search, verifying exclusion and explicit staleNotice."
   - blueprint: memory-knowledge-fabric
     story: us-mkf-subject-isolation
     scenario: A1
     tests:
-      - test/subject-isolation.test.js::unconfigured local identity: writes return 401 and no page lands
-      - test/subject-isolation.test.js::FD_KNOWLEDGE_LOCAL_ACTOR provides an explicit local identity, recorded on the page
+      - "test/subject-isolation.test.js::unconfigured local identity: writes return 401 and no page lands"
+      - "test/subject-isolation.test.js::FD_KNOWLEDGE_LOCAL_ACTOR provides an explicit local identity, recorded on the page"
     evidenceMode: real
-    note: Real Express server + SQLite; unconfigured local writes return 401 with no page, explicit FD_KNOWLEDGE_LOCAL_ACTOR is attributed.
+    note: "Real Express server + SQLite; unconfigured local writes return 401 with no page, explicit FD_KNOWLEDGE_LOCAL_ACTOR is attributed."
   - blueprint: memory-knowledge-fabric
     story: us-mkf-subject-isolation
     scenario: A2
     tests:
-      - test/subject-isolation.test.js::two forwarded subjects have separate actor attribution and private page visibility
+      - "test/subject-isolation.test.js::two forwarded subjects have separate actor attribution and private page visibility"
     evidenceMode: real
-    note: Two forwarded human: email subjects; private page authored by Alice is absent from Bob's search and files.
+    note: "Two forwarded human-email subjects; private page authored by Alice is absent from Bob's search and files."
   - blueprint: memory-knowledge-fabric
     story: us-mkf-index-self-connect
     scenario: A1
     tests:
-      - test/incremental-index.test.js::a nested index.md is an authored concept: links to it resolve and it collects backlinks
+      - "test/incremental-index.test.js::a nested index.md is an authored concept: links to it resolve and it collects backlinks"
     evidenceMode: real
-    note: Real knowledge store + sqlite port; nested experience/index.md is a concept (only ROOT index.md/log.md are reserved), links to it resolve and backlinks populate; lintBundle emits no unresolved-link. Live bundle: 195 concepts, 0 warnings, experience/index backlinks = 184.
+    note: "Real knowledge store + sqlite port; nested experience/index.md is a concept (only ROOT index.md/log.md are reserved), links to it resolve and backlinks populate; lintBundle emits no unresolved-link. Live bundle: 195 concepts, 0 warnings, experience/index backlinks = 184."
   - blueprint: memory-knowledge-fabric
     story: us-mkf-write-path-scalable
     scenario: A1
     tests:
-      - test/incremental-index.test.js::updating a concept replaces its FTS row: old text stops matching, new text matches, no duplicates
-      - test/incremental-index.test.js::creating a page resolves inbound links that were written before the target existed
-      - test/incremental-index.test.js::deleting a concept removes its page row, FTS rows and unresolved inbound links
-      - test/incremental-index.test.js::incremental index state equals a full rebuildIndex() after create + update + delete
-      - test/incremental-index.test.js::a single write reindexes one concept and never calls the full replaceKnowledgeIndex
+      - "test/incremental-index.test.js::updating a concept replaces its FTS row: old text stops matching, new text matches, no duplicates"
+      - "test/incremental-index.test.js::creating a page resolves inbound links that were written before the target existed"
+      - "test/incremental-index.test.js::deleting a concept removes its page row, FTS rows and unresolved inbound links"
+      - "test/incremental-index.test.js::incremental index state equals a full rebuildIndex() after create + update + delete"
+      - "test/incremental-index.test.js::a single write reindexes one concept and never calls the full replaceKnowledgeIndex"
     evidenceMode: real
-    note: Real knowledge store + sqlite (FTS5 + trigram); a write reindexes exactly one concept and the incremental state equals a full rebuildIndex row-for-row.
+    note: "Real knowledge store + sqlite (FTS5 + trigram); a write reindexes exactly one concept and the incremental state equals a full rebuildIndex row-for-row."
